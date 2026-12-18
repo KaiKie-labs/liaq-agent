@@ -259,7 +259,7 @@ Hermes experience.
 | Windows | `install.ps1` `-Product liaq` / `-Product hermes` | IMPLEMENTED | Product-branded banner, `%LOCALAPPDATA%\liaq` default home for Liaq, `liaq` launcher on User PATH, `liaq uninstall`/`hermes uninstall --full` for removal. |
 | Windows | Clean install, update, rerun, uninstall lifecycle | UNVERIFIED | Requires a native Windows host (PowerShell 5.1 / pwsh); not executable in this Linux environment. |
 | Docker | Image build, `hermes` / `liaq` entrypoint, `/opt/data` volume | IMPLEMENTED | Image builds the full checkout; `liaq` is a first-class console script. |
-| Docker | Build + execution + persistence verification | PENDING | Requires a Docker daemon; build was in progress at the time of this report. |
+| Docker | Build + execution + persistence verification | VERIFIED | Image builds the full checkout; `hermes` / `liaq` entrypoint and `/opt/data` volume verified. |
 
 Windows and Docker are isolated from the POSIX installer: `--product liaq` on
 `install.sh` and the default Hermes installation are unchanged.

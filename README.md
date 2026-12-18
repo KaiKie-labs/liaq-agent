@@ -42,7 +42,7 @@ curl -fsSL https://liaq.ai/install.sh | bash
 
 ### Windows (native, PowerShell)
 
-> **Heads up:** Native Windows runs Liaq without WSL — CLI, gateway, TUI, and tools all work natively. If you'd rather use WSL2, the Linux/macOS one-liner above works there too. Found a bug? Please [file issues](https://github.com/liaq-runtime/liaq-runtime/issues).
+> **Heads up:** Native Windows support is implemented (`install.ps1` with `-Product liaq`) but has not yet been verified on a native Windows host. If you'd rather use WSL2, the Linux/macOS one-liner above works there too. Found a bug? Please [file issues](https://github.com/liaq-runtime/liaq-runtime/issues).
 
 Run this in PowerShell:
 
@@ -58,7 +58,7 @@ for the separate MSIX/App Installer package and its update ownership.
 
 > **Android / Termux:** A signed APT repository is available for aarch64 devices, with a `stable` channel (tagged releases) and a prerelease `canary` channel. The package includes Python, Node.js, and the TUI. Use the [Termux guide](https://liaq.ai/docs/getting-started/termux), not the desktop/server installer script.
 >
-> **Windows:** Native Windows is fully supported — the PowerShell one-liner above installs everything. If you'd rather use WSL2, the Linux command works there too. Native Windows install lives under `%LOCALAPPDATA%\liaq`; WSL2 installs under `~/.hermes` as on Linux.
+> **Windows:** Native Windows support is implemented (the PowerShell one-liner above installs everything under `%LOCALAPPDATA%\liaq`) but remains **unverified on a native Windows host**. If you'd rather use WSL2, the Linux command works there too; WSL2 installs under `~/.hermes` as on Linux.
 
 After installation:
 
@@ -101,6 +101,16 @@ If attestation says "Verification succeeded" and the last line prints `True`, yo
 - Whitelist the **folder**, not the file hash — Liaq updates `uv` and the hash changes every version
 
 For more context, see the upstream Astral reports: [astral-sh/uv#13553](https://github.com/astral-sh/uv/issues/13553), [astral-sh/uv#15011](https://github.com/astral-sh/uv/issues/15011), [astral-sh/uv#10079](https://github.com/astral-sh/uv/issues/10079).
+
+## Platform status
+
+| Platform | Implementation | Verification |
+|---|---|---|
+| Native POSIX (Linux / macOS / WSL2) | Complete | Verified |
+| Windows (native, `install.ps1`) | Implemented | Unverified on native Windows |
+| Docker | Complete | Verified |
+
+Native POSIX (Stage 1) is complete and regression-tested. Native Windows (Stage 2A) is implemented but not yet verified on a Windows host — prefer WSL2 until native verification lands. Docker (Stage 2B) is complete; see the [installation guide](apps/docs/content/en/getting-started/installation.md#docker-installation) for build and run instructions.
 
 ---
 
