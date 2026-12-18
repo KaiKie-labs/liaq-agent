@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Concept 2: "The Gap" — Hidden L in negative space between two pieces.
+     A vertical bar (left) and a horizontal bar (bottom) are positioned so
+     they nearly touch at the corner but don't — the L-shaped void between
+     and around them reveals the letter. The vertical stroke of the L is
+     the gap beside the vertical bar; the horizontal stroke is the gap
+     above the horizontal bar. Clean, architectural, works at small sizes. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+  <path d="M0,0h6v24H0zM6,18h18v6H6z" fill="currentColor"/>
+</svg>

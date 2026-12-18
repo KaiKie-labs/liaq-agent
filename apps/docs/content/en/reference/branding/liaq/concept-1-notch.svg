@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Concept 1: "The Notch" — Hidden L in negative space.
+     A solid ┌-shaped block (thick top + left bars). The empty inner corner
+     forms ┘ — an L rotated 180°, revealed entirely through negative space.
+     The L's vertical stroke descends from the inner top edge; its horizontal
+     stroke runs left from the inner right edge. Balanced proportions,
+     works at 16-24px, strong monochrome readability. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+  <path d="M0,0h24v24h-8v-8h-8v-8H0z" fill="currentColor"/>
+</svg>

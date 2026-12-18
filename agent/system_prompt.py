@@ -22,13 +22,15 @@ from agent.prompt_cache_scope import conversation_id
 from agent.prompt_builder import (
     DEFAULT_AGENT_IDENTITY, EXECUTION_GUIDANCE_MODELS, GOOGLE_MODEL_OPERATIONAL_GUIDANCE,
     HERMES_AGENT_HELP_GUIDANCE, HERMES_AGENT_HELP_GUIDANCE_NO_SKILLS, KANBAN_GUIDANCE,
-    PARALLEL_TOOL_CALL_GUIDANCE, PLATFORM_HINTS, SESSION_SEARCH_GUIDANCE,
+    LIAQ_AGENT_IDENTITY, PARALLEL_TOOL_CALL_GUIDANCE, PLATFORM_HINTS, SESSION_SEARCH_GUIDANCE,
     SKILLS_GUIDANCE, STEER_CHANNEL_NOTE, TASK_COMPLETION_GUIDANCE, TELEGRAM_RICH_MESSAGES_HINT,
     TOOL_USE_ENFORCEMENT_GUIDANCE, TOOL_USE_ENFORCEMENT_MODELS, drain_truncation_warnings,
 )
 from agent import prompt_builder as _pb
 from agent.runtime_cwd import resolve_agent_cwd, resolve_context_cwd
 from hermes_constants import get_default_hermes_root, get_hermes_home
+from hermes_cli.default_soul import is_unmodified_hermes_default_soul
+from hermes_cli.product_identity import is_liaq
 from utils import is_truthy_value
 
 logger = logging.getLogger(__name__)
@@ -576,10 +578,44 @@ def _memory_parts(agent: Any) -> list[str]:
 def _identity_parts(agent: Any, ctx_len: Optional[int]) -> tuple[list[str], bool]:
     """SOUL.md (primary identity; cron keeps the persona while skipping cwd
     instructions, scoped to the agent's OWN home) or the default identity.
-    Returns ``(parts, soul_loaded)``."""
+    Returns ``(parts, soul_loaded)``.
+    When the active product is Liaq, the default identity names Liaq (developed
+    by KaiKie) instead of Hermes Agent, so Liaq's product identity is
+    unambiguous rather than contradicted by a first-person Hermes
+    self-identification.
+    An auto-seeded Hermes SOUL.md (zero user intent) is corrected *in memory*
+    to Liaq's identity and is never rewritten on disk; a user-customized SOUL.md
+    is preserved verbatim, with any first-person Hermes self-identification
+    corrected to Liaq so Liaq's product identity stays authoritative."""
     wants_soul = agent.load_soul_identity or not agent.skip_context_files
     _soul_content = _pb.load_soul_md(ctx_len, home_override=_agent_home(agent)) if wants_soul else None
-    return ([_soul_content], True) if _soul_content else ([DEFAULT_AGENT_IDENTITY], False)
+    if _soul_content:
+        if is_liaq():
+            _soul_content = _liaq_soul_identity(_soul_content)
+        return ([_soul_content], True)
+    if is_liaq():
+        return ([LIAQ_AGENT_IDENTITY], False)
+    return ([DEFAULT_AGENT_IDENTITY], False)
+
+
+def _liaq_soul_identity(soul_content: str) -> str:
+    """Adapt a loaded SOUL.md for Liaq in memory, never touching disk.
+
+    An auto-seeded Hermes default (zero user intent) is replaced wholesale by
+    Liaq's default identity. User-customized content is preserved verbatim as
+    personality: a first-person Hermes self-identification is corrected to Liaq
+    rather than appended as a contradictory paragraph, and when none exists
+    Liaq's product identity leads with the user's personality following.
+    """
+    if is_unmodified_hermes_default_soul(soul_content):
+        return LIAQ_AGENT_IDENTITY
+    corrected = soul_content.replace(
+        "You are Hermes Agent, built by Nous Research.",
+        "You are Liaq, developed by KaiKie.",
+    )
+    if corrected == soul_content:
+        return LIAQ_AGENT_IDENTITY + "\n\n" + soul_content
+    return corrected
 
 
 def _guidance_parts(agent: Any) -> list[str]:

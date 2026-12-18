@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Concept 3: "The Pillar" — Hidden L in negative space.
+     A left vertical pillar with a bottom horizontal extension. The empty
+     space above and to the right forms ┌ — an L rotated 90° clockwise.
+     The horizontal stroke runs across the top; the vertical stroke runs
+     down the left side below it. Open, architectural construction with
+     the L void in the upper-left quadrant. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+  <path d="M0,6h8v18H0zM8,18h16v6H8z" fill="currentColor"/>
+</svg>

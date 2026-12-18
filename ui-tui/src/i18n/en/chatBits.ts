@@ -11,8 +11,8 @@
 export const chatBitsEn = {
   chatBits: {
     branding: {
-      tagFull: 'Nous Research · Messenger of the Digital Gods',
-      tagMid: 'Messenger of the Digital Gods',
+      tagFull: 'Liaq Runtime · Native Intelligence',
+      tagMid: 'Native Intelligence',
       scanningSkills: 'scanning skills',
       moreCategories: (count: number) => `(and ${count} more categories…)`,
       moreToolsets: (count: number) => `(and ${count} more toolsets…)`,
@@ -33,7 +33,6 @@ export const chatBitsEn = {
       charsSuffix: (count: string) => `— ${count} chars`,
       mcpServers: 'MCP Servers',
       connected: 'connected',
-      // `count` is a number, or '…' while a lazy boot is still counting.
       toolsSummary: (count: number | string) => `${count} tools`,
       skillsSummary: (count: number | string) => `${count} skills`,
       mcpSummary: (count: number) => `${count} MCP`,

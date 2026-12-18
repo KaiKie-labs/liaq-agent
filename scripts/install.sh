@@ -26,8 +26,16 @@ INSTALL_COMMIT=""
 # The update channel to install: stable (the latest published release, the default for the
 # official repository's main line) or main (every commit). An explicit choice is persisted.
 CHANNEL="${HERMES_INSTALL_CHANNEL:-}"
+# The product to install: hermes (default) or liaq. Controls branding, launcher name,
+# default data directory, and help text.
+PRODUCT="${HERMES_INSTALL_PRODUCT:-hermes}"
 INSTALL_DIR="${HERMES_INSTALL_DIR:-}"
-HERMES_HOME="${HERMES_HOME:-$HOME/.hermes}"
+# Default data directory for this product; may be overridden by LIAQ_HOME/HERMES_HOME.
+if [ "$PRODUCT" = liaq ]; then
+    HERMES_HOME="${LIAQ_HOME:-${HERMES_HOME:-$HOME/.liaq}}"
+else
+    HERMES_HOME="${HERMES_HOME:-$HOME/.hermes}"
+fi
 STAGE=""
 WANT_MANIFEST=false
 JSON=false
@@ -48,7 +56,7 @@ INSTALL_IN_STAGE=false
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --branch|-Branch|--commit|-Commit|--channel|-Channel|--dir|--hermes-home|-HermesHome|--stage|-Stage)
+        --branch|-Branch|--commit|-Commit|--channel|-Channel|--dir|--hermes-home|-HermesHome|--product|-Product|--stage|-Stage)
             option="$1"
             if [ $# -lt 2 ] || [ -z "$2" ] || [[ "$2" == -* ]]; then
                 printf '%s needs a value\n' "$option" >&2
@@ -60,6 +68,7 @@ while [ $# -gt 0 ]; do
                 --channel|-Channel) CHANNEL="$2" ;;
                 --dir) INSTALL_DIR="$2" ;;
                 --hermes-home|-HermesHome) HERMES_HOME="$2" ;;
+                --product|-Product) PRODUCT="$2" ;;
                 --stage|-Stage) STAGE="$2" ;;
             esac
             shift 2 ;;
@@ -75,7 +84,7 @@ while [ $# -gt 0 ]; do
         --verbose|-Verbose) VERBOSE=true; shift ;;
         -h|--help)
             echo "Usage: install.sh [--channel stable|main] [--branch NAME] [--commit SHA]"
-            echo "                  [--dir PATH] [--hermes-home PATH]"
+            echo "                  [--dir PATH] [--hermes-home PATH] [--product hermes|liaq]"
             echo "                  [--manifest] [--stage NAME] [--json]"
             echo "                  [--non-interactive] [--include-desktop] [--verbose]"
             echo "                  [--skip-browser] [--skip-computer-use]"
@@ -84,6 +93,8 @@ while [ $# -gt 0 ]; do
             echo "  --channel       stable (default): the latest published release, then release"
             echo "                  to release. main: every commit. Also HERMES_INSTALL_CHANNEL;"
             echo "                  an explicit choice is saved like 'hermes update --set-channel'."
+            echo "  --product       hermes (default) or liaq: product to install. Controls branding,"
+            echo "                  launcher name, and default data directory. Also HERMES_INSTALL_PRODUCT."
             echo "  --skip-browser  Do not install the browser (Chromium). Alias: --no-playwright."
             echo "                  Remembered by later installs and 'hermes update';"
             echo "                  undo with 'hermes pm install chromium'."
@@ -106,7 +117,12 @@ case "$CHANNEL" in
     *) printf -- '--channel must be stable or main, not %s\n' "$CHANNEL" >&2; exit 2 ;;
 esac
 
-INSTALL_DIR="${INSTALL_DIR:-$HERMES_HOME/hermes-agent}"
+case "$PRODUCT" in
+    hermes|liaq) ;;
+    *) printf -- '--product must be hermes or liaq, not %s\n' "$PRODUCT" >&2; exit 2 ;;
+esac
+
+INSTALL_DIR="${INSTALL_DIR:-$HERMES_HOME/${PRODUCT}-agent}"
 export HERMES_HOME
 
 INSTALL_LOG="$HERMES_HOME/logs/install.log"
@@ -203,8 +219,11 @@ stage_signal() {
 print_banner() {
     printf '\n%s%s' "$C_MAGENTA" "$C_BOLD"
     printf '%s\n' "┌─────────────────────────────────────────────────────────┐"
-    printf '%s\n' "│             ☤ Hermes Agent Installer                    │"
-    printf '%s\n' "├─────────────────────────────────────────────────────────┤"
+    if [ "$PRODUCT" = liaq ]; then
+        printf '%s\n' "│             ☤ Liaq Runtime Installer                    │"
+    else
+        printf '%s\n' "│             ☤ Hermes Agent Installer                    │"
+    fi
     printf '%s\n' "│  An open source AI agent by Nous Research.              │"
     printf '%s\n' "└─────────────────────────────────────────────────────────┘"
     printf '%s\n' "$C_NC"
@@ -555,7 +574,7 @@ products_record() {
 stage_record() {
     case "$1" in
         prerequisites) echo "System prerequisites|runtime|false" ;;
-        repository)    echo "Download Hermes Agent|runtime|false" ;;
+        repository)    echo "Download ${PRODUCT^} Agent|runtime|false" ;;
         venv)          echo "Create Python environment|runtime|false" ;;
         python-deps)   echo "Install Python dependencies|runtime|false" ;;
         config)        echo "Prepare config and skills|configuration|false" ;;
@@ -1028,7 +1047,7 @@ stage_repository() {
             || log_warn "could not disable gc.writeCommitGraph in $INSTALL_DIR"
         git -C "$INSTALL_DIR" config fetch.writeCommitGraph false \
             || log_warn "could not disable fetch.writeCommitGraph in $INSTALL_DIR"
-        log_success "Hermes Agent cloned"
+        log_success "${PRODUCT^} Agent cloned"
     fi
     if [ -n "$INSTALL_COMMIT" ] && [ "$pinned" = false ]; then
         # A rerun over an existing checkout pins here (a fresh clone pinned
@@ -1130,7 +1149,7 @@ append_shell_path() {
         return 0
     fi
     mkdir -p "$(dirname "$rc")"
-    printf '\n# Hermes Agent command\n%s\n' "$line" >> "$rc" || fail "cannot update PATH in $rc" filesystem_error
+    printf '\n# ${PRODUCT^} Agent command\n%s\n' "$line" >> "$rc" || fail "cannot update PATH in $rc" filesystem_error
     log_success "added ~/.local/bin to PATH in $rc"
 }
 
@@ -1175,11 +1194,11 @@ stage_products() {
     if [ "$INCLUDE_DESKTOP" = true ] || desktop_product_present; then
         args+=(--desktop)
     fi
-    (cd "$INSTALL_DIR" && run_logged "Building the hermes command and apps" \
+    (cd "$INSTALL_DIR" && run_logged "Building the ${PRODUCT} command and apps" \
         "$boot_py" -I -B -X utf8 hermes_cli/source_completion.py "${args[@]}") \
         || fail "app products or command publication failed" products_build_failed
     wire_shell_path
-    log_success "app products and hermes command ready"
+    log_success "app products and ${PRODUCT} command ready"
 }
 
 stage_desktop() {
@@ -1210,7 +1229,7 @@ stage_config() {
 has_terminal() { (: </dev/tty) 2>/dev/null; }
 
 save_gateway_decline() {
-    "$INSTALL_DIR/.hermes/bin/hermes" gateway install --decline </dev/null \
+    "$INSTALL_DIR/.hermes/bin/${PRODUCT}" gateway install --decline </dev/null \
         || log_warn "could not save the gateway service choice"
 }
 
@@ -1219,32 +1238,32 @@ stage_setup() {
     # Save --no-gateway-service before setup runs, so setup never asks about the service.
     if [ "$GATEWAY_SERVICE" = decline ]; then save_gateway_decline; fi
     if ! has_terminal; then
-        log "setup skipped (no terminal); run 'hermes setup' after install"
+        log "setup skipped (no terminal); run '${PRODUCT} setup' after install"
         return 0
     fi
-    "$INSTALL_DIR/.hermes/bin/hermes" setup </dev/tty || fail "setup failed" setup_failed
+    "$INSTALL_DIR/.hermes/bin/${PRODUCT}" setup </dev/tty || fail "setup failed" setup_failed
 }
 
 stage_gateway() {
-    local hermes="$INSTALL_DIR/.hermes/bin/hermes" status=""
+    local cli="$INSTALL_DIR/.hermes/bin/${PRODUCT}" status=""
     case "$GATEWAY_SERVICE" in
         decline) save_gateway_decline; return 0 ;;
         install)
             # Best effort: a container or a host without a service manager must not fail the
             # install. The frame's reason tells Hermes-Setup that login start did not turn on.
-            if "$hermes" gateway install --if-missing --start-on-login --no-start-now </dev/null; then
-                status=$("$hermes" gateway service-status --json </dev/null 2>/dev/null) || status=""
+            if "$cli" gateway install --if-missing --start-on-login --no-start-now </dev/null; then
+                status=$("$cli" gateway service-status --json </dev/null 2>/dev/null) || status=""
             fi
             case "$status" in
                 *'"enabled":true'*) ;;
                 *) STAGE_REASON="gateway service not enabled"
-                   log_warn "gateway service not installed; run 'hermes gateway install' later" ;;
+                   log_warn "gateway service not installed; run '${PRODUCT} gateway install' later" ;;
             esac
             return 0 ;;
     esac
     if [ "$NON_INTERACTIVE" = true ]; then return 0; fi
     if ! has_terminal; then
-        log "gateway setup skipped (no terminal); run 'hermes gateway install' after install"
+        log "gateway setup skipped (no terminal); run '${PRODUCT} gateway install' after install"
         return 0
     fi
     # Setup installs the service when it handles the gateway; ask only if it did not.
@@ -1262,17 +1281,17 @@ stage_complete() {
         mv -f "$INSTALL_DIR/.hermes-bootstrap-complete.tmp" "$INSTALL_DIR/.hermes-bootstrap-complete"
     fi
     if [ -n "$CHANNEL" ]; then
-        "$INSTALL_DIR/.hermes/bin/hermes" update --set-channel "$CHANNEL" \
+        "$INSTALL_DIR/.hermes/bin/${PRODUCT}" update --set-channel "$CHANNEL" \
             || fail "could not save the $CHANNEL update channel" other
     fi
-    log_success "Hermes Agent install complete. Run: hermes"
+    log_success "${PRODUCT^} Agent install complete. Run: ${PRODUCT}"
 }
 
 print_path_reload_hint() {
     # The rc files only reach shells started later, and this installer is
     # always a child (`curl | bash`, `bash install.sh`) that cannot change its
     # parent's PATH. The inherited PATH is the parent's, so it says whether
-    # the user can run `hermes` right away.
+    # the user can run ${PRODUCT} right away.
     case ":$PATH:" in *":$HOME/.local/bin:"*|*":$HOME/.local/bin/:"*) return 0 ;; esac
     local rc
     local login_shell="${SHELL:-}"
@@ -1282,7 +1301,7 @@ print_path_reload_hint() {
         bash|"") rc="source ~/.bashrc" ;;
         *) rc=". ~/.profile" ;;
     esac
-    log "Reload your shell to use hermes: open a new terminal, or run: $rc"
+    log "Reload your shell to use ${PRODUCT}: open a new terminal, or run: $rc"
 }
 
 run_stage() (

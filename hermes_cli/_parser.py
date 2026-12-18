@@ -11,6 +11,8 @@ import re
 import sys
 from functools import lru_cache
 
+from hermes_cli.product_identity import cli_cmd, is_liaq, product_name
+
 # `--profile` / `-p` is consumed by ``main._apply_profile_override`` before argparse runs
 # (it sets ``HERMES_HOME`` and strips itself from ``sys.argv``), so it isn't on the parser.
 # Listed here so all "carry over on relaunch" metadata lives in one file.
@@ -88,58 +90,66 @@ def _inherited_flag(parser, *args, **kwargs):
     return action
 
 
-_EPILOGUE = """
+def _epilogue() -> str:
+    """Examples block for the top-level help, product-aware (hermes vs liaq).
+
+    Built per-invocation so ``liaq --help`` shows ``liaq ...`` examples while
+    ``hermes --help`` keeps ``hermes ...`` examples. Command guidance is the
+    only product-aware part; technical attribution (the console name) stays.
+    """
+    cmd = cli_cmd()
+    return f"""\
 Examples:
-    hermes                        Start interactive chat
-    hermes chat -q "Hello"        Single query mode
-    hermes --tui                  Launch the modern TUI (or set display.interface: tui)
-    hermes --cli                  Force the classic REPL (overrides display.interface: tui)
-    hermes -c                     Resume the most recent session
-    hermes -c "my project"        Resume a session by name (latest in lineage)
-    hermes --resume <session_id>  Resume a specific session by ID
-    hermes --resume latest        Resume the most recent session (same as -c)
-    hermes --tui --resume latest --in ./dir   Resume ./dir's latest session in the TUI
-    hermes setup                  Run setup wizard
-    hermes logout                 Clear stored authentication
-    hermes auth add <provider>    Add a pooled credential
-    hermes auth list              List pooled credentials
-    hermes auth remove <p> <t>    Remove pooled credential by index, id, or label
-    hermes auth reset <p> [t]     Clear exhaustion status for a provider, or one credential
-    hermes auth priority <p> <t> <n>  Move a pooled credential to priority n (0 = tried first)
-    hermes auth refresh <p> [t]   Refresh a pooled OAuth credential and clear its cooldown
-    hermes model                  Select default model
-    hermes fallback [list]        Show fallback provider chain
-    hermes fallback add           Add a fallback provider (same picker as `hermes model`)
-    hermes fallback remove        Remove a fallback provider from the chain
-    hermes fallback check [--live]  Check each fallback entry can be used (exit 1 if not)
-    hermes config                 View configuration
-    hermes config edit            Edit config in $EDITOR
-    hermes config set model gpt-4 Set a config value
-    hermes gateway                Run messaging gateway
-    hermes gateway install        Install gateway background service
-    hermes gateway start          Start the installed gateway service
-    hermes gateway stop           Stop the gateway service
-    hermes gateway status         Show gateway status
-    hermes -p <profile> <cmd>     Run any command against a named profile's
-                                  home (also --profile) — e.g. hermes -p coder gateway stop
-    hermes -s hermes-agent-dev,github-auth
-    hermes -w                     Start in isolated git worktree
-    hermes sessions list          List past sessions
-    hermes sessions browse        Interactive session picker
-    hermes sessions rename ID T   Rename/title a session
-    hermes logs                   View agent.log (last 50 lines)
-    hermes logs -f                Follow agent.log in real time
-    hermes logs errors            View errors.log
-    hermes logs --since 1h        Lines from the last hour
-    hermes debug share             Upload debug report for support
-    hermes console                Open the safe Hermes command console
-    hermes update                 Update to latest version
-    hermes dashboard              Start web UI dashboard (port 9119)
-    hermes dashboard --stop       Stop running dashboard processes
-    hermes dashboard --status     List running dashboard processes
+    {cmd}                        Start interactive chat
+    {cmd} chat -q "Hello"        Single query mode
+    {cmd} --tui                  Launch the modern TUI (or set display.interface: tui)
+    {cmd} --cli                  Force the classic REPL (overrides display.interface: tui)
+    {cmd} -c                     Resume the most recent session
+    {cmd} -c "my project"        Resume a session by name (latest in lineage)
+    {cmd} --resume <session_id>  Resume a specific session by ID
+    {cmd} --resume latest        Resume the most recent session (same as -c)
+    {cmd} --tui --resume latest --in ./dir   Resume ./dir's latest session in the TUI
+    {cmd} setup                  Run setup wizard
+    {cmd} logout                 Clear stored authentication
+    {cmd} auth add <provider>    Add a pooled credential
+    {cmd} auth list              List pooled credentials
+    {cmd} auth remove <p> <t>    Remove pooled credential by index, id, or label
+    {cmd} auth reset <p> [t]     Clear exhaustion status for a provider, or one credential
+    {cmd} auth priority <p> <t> <n>  Move a pooled credential to priority n (0 = tried first)
+    {cmd} auth refresh <p> [t]   Refresh a pooled OAuth credential and clear its cooldown
+    {cmd} model                  Select default model
+    {cmd} fallback [list]        Show fallback provider chain
+    {cmd} fallback add           Add a fallback provider (same picker as `{cmd} model`)
+    {cmd} fallback remove        Remove a fallback provider from the chain
+    {cmd} fallback check [--live]  Check each fallback entry can be used (exit 1 if not)
+    {cmd} config                 View configuration
+    {cmd} config edit            Edit config in $EDITOR
+    {cmd} config set model gpt-4 Set a config value
+    {cmd} gateway                Run messaging gateway
+    {cmd} gateway install        Install gateway background service
+    {cmd} gateway start          Start the installed gateway service
+    {cmd} gateway stop           Stop the gateway service
+    {cmd} gateway status         Show gateway status
+    {cmd} -p <profile> <command>    Run any command against a named profile's
+                                  home (also --profile) — e.g. {cmd} -p coder gateway stop
+    {cmd} -s hermes-agent-dev,github-auth
+    {cmd} -w                     Start in isolated git worktree
+    {cmd} sessions list          List past sessions
+    {cmd} sessions browse        Interactive session picker
+    {cmd} sessions rename ID T   Rename/title a session
+    {cmd} logs                   View agent.log (last 50 lines)
+    {cmd} logs -f                Follow agent.log in real time
+    {cmd} logs errors            View errors.log
+    {cmd} logs --since 1h        Lines from the last hour
+    {cmd} debug share             Upload debug report for support
+    {cmd} console                Open the safe Hermes command console
+    {cmd} update                 Update to latest version
+    {cmd} dashboard              Start web UI dashboard (port 9119)
+    {cmd} dashboard --stop       Stop running dashboard processes
+    {cmd} dashboard --status     List running dashboard processes
 
 For more help on a command:
-    hermes <command> --help
+    {cmd} <command> --help
 """
 
 
@@ -170,7 +180,7 @@ def _add_top_level_flags(parser: argparse.ArgumentParser) -> None:
     inherited(parser, "--provider", default=None, help=(
         "Provider override for this invocation (e.g. openrouter, anthropic). "
         "Applies to -z/--oneshot and --tui. The persistent provider lives in config.yaml "
-        "under model.provider — use `hermes setup` or edit the file to change it."))
+        f"under model.provider — use `{cli_cmd()} setup` or edit the file to change it."))
     inherited(parser, "--reasoning", default=None, metavar="LEVEL", help=(
         "Reasoning effort for this invocation: none, minimal, low, medium, "
         "high, xhigh, max, or ultra. Overrides agent.reasoning_effort in "
@@ -389,9 +399,12 @@ def build_top_level_parser():
     ``chat_parser.set_defaults(func= cmd_chat)`` and registers further subparsers via
     ``subparsers.add_parser(...)``.
     """
+    _is_liaq = is_liaq()
+    _prog = cli_cmd()
+    _desc = f"{product_name()} - AI assistant with tool-calling capabilities"
     parser = HermesArgumentParser(
-        prog="hermes", description="Hermes Agent - AI assistant with tool-calling capabilities",
-        formatter_class=argparse.RawDescriptionHelpFormatter, epilog=_EPILOGUE)
+        prog=_prog, description=_desc,
+        formatter_class=argparse.RawDescriptionHelpFormatter, epilog=_epilogue())
     _add_top_level_flags(parser)
     # metavar keeps the usage line to ``hermes [...] <command>`` instead of the brace list of
     # every subcommand name; ``hermes --help`` still lists each command with its help row.

@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from hermes_constants import get_hermes_home
+from hermes_cli.product_identity import is_liaq
 
 logger = logging.getLogger(__name__)
 
@@ -93,7 +94,27 @@ _BUILTIN_SKINS: dict[str, dict[str, Any]] = {
             "selection_bg": "#D4E4F7", "status_bar_bg": "#F5F5F5", "voice_status_bg": "#F5F5F5"},
         "spinner": {},  # empty = hardcoded defaults in display.py
         "branding": _HERMES_BRANDING,
-        "tool_prefix": "┊"},
+        "tool_prefix": "┊",
+        "banner_logo": """[bold #CD7F32]██╗  ██╗██╗   ██╗██████╗ ███████╗██████╗ [/]
+[bold #CD7F32]██║ ██╔╝██║   ██║██╔══██╗██╔════╝██╔══██╗[/]
+[#FFD700]█████╔╝ ██║   ██║██████╔╝█████╗  ██████╔╝[/]
+[#FFD700]██╔═██╗ ██║   ██║██╔═══╝ ██╔══╝  ██╔══██╗[/]
+[#B8860B]██║  ██╗╚██████╔╝██║     ███████╗██║  ██║[/]
+[#B8860B]╚═╝  ╚═╝ ╚═════╝ ╚═╝     ╚══════╝╚═╝  ╚═╝[/]""",
+        "banner_hero": """[#B8860B]⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣀⣀⣀⣀⣀⣀⣀⡀⠀⠀⠀⠀⠀⠀⠀⠀⠀[/]
+[#B8860B]⠀⠀⠀⠀⠀⠀⢀⣴⣿⣿⣿⣿⣿⣿⣿⣿⣿⣦⡀⠀⠀⠀⠀⠀⠀⠀⠀[/]
+[#FFD700]⠀⠀⠀⠀⣠⣾⡿⠟⠛⠉⠉⠉⠉⠉⠉⠛⠻⢿⣷⣄⠀⠀⠀⠀⠀⠀⠀[/]
+[#FFD700]⠀⠀⢀⣾⡿⠁⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠈⢿⣷⡀⠀⠀⠀⠀⠀⠀[/]
+[#CD7F32]⠀⠀⣾⡟⠀⠀⠀⣀⣀⣀⣀⣀⣀⣀⣀⣀⠀⠀⠀⢻⣷⠀⠀⠀⠀⠀⠀[/]
+[#CD7F32]⠀⢠⣿⠃⠀⠀⣾⡿⠟⠛⠛⠛⠛⠻⢿⣷⠀⠀⠀⠘⣿⡄⠀⠀⠀⠀⠀[/]
+[#FFBF00]⠀⣾⡇⠀⠀⠀⠉⠀⠀⠀⠀⠀⠀⠀⠉⠀⠀⠀⠀⢸⣿⠀⠀⠀⠀⠀⠀[/]
+[#FFBF00]⠀⣿⡇⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢸⣿⠀⠀⠀⠀⠀⠀[/]
+[#B8860B]⠀⣿⡇⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢸⣿⠀⠀⠀⠀⠀⠀[/]
+[#B8860B]⠀⢿⣧⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣼⡿⠀⠀⠀⠀⠀⠀⠀[/]
+[#FFBF00]⠀⠘⢿⣷⣄⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣠⣾⡿⠃⠀⠀⠀⠀⠀⠀⠀[/]
+[#FFBF00]⠀⠀⠀⠙⠻⢿⣷⣦⣤⣤⣤⣤⣤⣤⣤⣴⣾⡿⠟⠁⠀⠀⠀⠀⠀⠀[/]
+[#B8860B]⠀⠀⠀⠀⠀⠀⠉⠛⠛⠛⠛⠛⠛⠛⠛⠛⠉⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀[/]""",
+    },
     "ares": {
         "name": "ares", "description": "War-god theme — crimson and bronze",
         "colors": {
@@ -324,7 +345,7 @@ _BUILTIN_SKINS: dict[str, dict[str, Any]] = {
 [bold #FFD39A]██╔════╝██║  ██║██╔══██╗██╔══██╗██║╚══███╔╝██╔══██╗██╔══██╗██╔══██╗      ██╔══██╗██╔════╝ ██╔════╝████╗  ██║╚══██╔══╝[/]
 [#F29C38]██║     ███████║███████║██████╔╝██║  ███╔╝ ███████║██████╔╝██║  ██║█████╗███████║██║  ███╗█████╗  ██╔██╗ ██║   ██║[/]
 [#E2832B]██║     ██╔══██║██╔══██║██╔══██╗██║ ███╔╝  ██╔══██║██╔══██╗██║  ██║╚════╝██╔══██║██║   ██║██╔══╝  ██║╚██╗██║   ██║[/]
-[#C75B1D]╚██████╗██║  ██║██║  ██║██║  ██║██║███████╗██║  ██║██║  ██║██████╔╝      ██║  ██║╚██████╔╝███████╗██║ ╚████║   ██║[/]
+[#C75B1D]╚██████╗██║  ██║██║  ██║██║  ██║██║███████╗██║  ██║██║  ██║██════╝      ██║  ██║╚██████╔╝███████╗██║ ╚████║   ██║[/]
 [#7A3511] ╚═════╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝╚══════╝╚═╝  ╚═╝╚═╝  ╚═╝╚═════╝       ╚═╝  ╚═╝ ╚═════╝ ╚══════╝╚═╝  ╚═══╝   ╚═╝[/]""",
         "banner_hero": """[#FFD39A]⠀⠀⠀⠀⠀⠀⠀⠀⣀⣤⠶⠶⠶⣤⣀⠀⠀⠀⠀⠀⠀⠀⠀[/]
 [#F29C38]⠀⠀⠀⠀⠀⠀⣴⠟⠁⠀⠀⠀⠀⠈⠻⣦⠀⠀⠀⠀⠀⠀[/]
@@ -339,10 +360,51 @@ _BUILTIN_SKINS: dict[str, dict[str, Any]] = {
 [#F29C38]⠀⠀⠀⠀⠀⠀⠀⠀⣰⡿⢿⣆⠀⠀⠀⠀⠀⠀⠀⠀⠀[/]
 [#F29C38]⠀⠀⠀⠀⠀⠀⠀⣼⡟⠀⠀⢻⣧⠀⠀⠀⠀⠀⠀⠀⠀[/]
 [dim #7A3511]⠀⠀⠀⠀⠀⠀⠀tail flame lit⠀⠀⠀⠀⠀⠀⠀⠀[/]""",
+    },
+    "liaq": {
+        "name": "liaq", "description": "Liaq default — Arctic Blue and precise",
+        "colors": {
+            "banner_border": "#5A6A7A", "banner_title": "#86B9FF", "banner_accent": "#A6C9F2",
+            "banner_dim": "#5A6A7A", "banner_text": "#E6EDF5", "ui_accent": "#86B9FF",
+            "ui_label": "#A6C9F2", "ui_ok": "#6EE7B7", "ui_error": "#F87171", "ui_warn": "#FBBF24",
+            "prompt": "#E6EDF5", "input_rule": "#5A6A7A", "response_border": "#86B9FF",
+            "status_bar_bg": "#121722", "status_bar_text": "#8E9BAB",
+            "status_bar_strong": "#86B9FF", "status_bar_dim": "#5A6A7A",
+            "status_bar_good": "#6EE7B7", "status_bar_warn": "#FBBF24", "status_bar_bad": "#F87171",
+            "status_bar_critical": "#F87171", "session_label": "#86B9FF",
+            "session_border": "#5A6A7A", "completion_menu_bg": "#121722",
+            "completion_menu_current_bg": "#2A3A4A", "selection_bg": "#1E3A5A",
+            "shell_dollar": "#86B9FF", "voice_status_bg": "#121722"},
+        "light_colors": {
+            "banner_title": "#1565C0", "banner_accent": "#1A5FB4", "banner_dim": "#2E5A7A",
+            "banner_text": "#1A2A3A", "ui_accent": "#1A5FB4", "ui_label": "#1565C0",
+            "ui_ok": "#2E7D32", "ui_error": "#C14240", "ui_warn": "#B47A00", "prompt": "#1A2A3A",
+            "response_border": "#1565C0", "session_label": "#1565C0", "status_bar_text": "#5A6A7A",
+            "status_bar_strong": "#1565C0", "status_bar_dim": "#7A8A9A",
+            "status_bar_good": "#388E3C", "status_bar_warn": "#B47A00", "status_bar_bad": "#B45A00",
+            "status_bar_critical": "#B91C1C", "shell_dollar": "#1A5FB4",
+            "completion_menu_bg": "#F5F5F5", "completion_menu_current_bg": "#D4E4F7",
+            "selection_bg": "#D4E4F7", "status_bar_bg": "#F5F5F5", "voice_status_bg": "#F5F5F5"},
+        "spinner": {}, "branding": _branding("Liaq", "𝕷", "Goodbye! 𝕷", prompt="❯",
+                                            help_header="(𝕷) Available Commands"),
+        "tool_prefix": "┊",
+        # Liaq brand mark: the exact six-row ``LIaq`` wordmark (supplied artwork), rendered with a
+        # tasteful vertical gradient interpolated across Liaq's existing brand colours
+        # (banner_title #86B9FF -> banner_dim #5A6A7A). The gradient affects only the foreground
+        # colour of each row; the logo's characters, spacing and alignment are unchanged.
+        # ``banner_hero`` is deliberately empty: the wordmark is the CLI's display identity.
+        "banner_logo": """[bold #86B9FF]██╗     ██╗ █████╗  ██████╗[/]
+[bold #7DA9E4]██║     ██║██╔══██╗██╔═══██╗[/]
+[bold #7499CA]██║     ██║███████║██║   ██║[/]
+[bold #6C8AAF]██║     ██║██╔══██║██║▄▄ ██║[/]
+[bold #637A95]███████╗██║██║  ██║╚██████╔╝[/]
+[bold #5A6A7A]╚══════╝╚═╝╚═╝  ╚═╝ ╚══▀▀═╝[/]""",
+        "banner_hero": "",
     }}
 
 _active_skin: Optional[SkinConfig] = None
-_active_skin_name: str = "default"
+# Default skin name: "liaq" for liaq command, "default" for hermes command
+_active_skin_name: str = "liaq" if is_liaq() else "default"
 # Routed multiplex profiles: (name, skin) per home key. ``display.skin`` and ``<home>/skins/*.yaml``
 # are per profile, and the relay display name / TUI skin payload are read under each profile's
 # override — one module slot would be last-writer-wins across profiles. Unscoped keeps the module slot.
@@ -471,6 +533,9 @@ def configured_skin_name(config: object) -> str:
     """Normalized ``display.skin`` setting (``"default"`` when config, display, or skin is malformed)."""
     display = config.get("display") if isinstance(config, dict) else None
     skin_name = display.get("skin", "default") if isinstance(display, dict) else "default"
+    # If running as liaq command and no explicit skin configured, use liaq skin
+    if skin_name == "default" and is_liaq():
+        return "liaq"
     return skin_name.strip() if isinstance(skin_name, str) and skin_name.strip() else "default"
 
 

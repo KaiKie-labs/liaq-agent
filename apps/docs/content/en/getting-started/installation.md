@@ -82,10 +82,30 @@ curl -fsSL https://hermesagent.com/install.sh | bash
 
 #### Windows (native)
 
-Run in powershell:
+Run in PowerShell:
+
 ```powershell
-iex (irm https://hermesagent.com/install.ps1) 
+iex (irm https://hermesagent.com/install.ps1)
 ```
+
+By default this installs **Hermes** (the upstream product). To install **Liaq Runtime**
+instead, pass `-Product liaq` (or set `HERMES_INSTALL_PRODUCT=liaq` first, which is
+the only way to set it under `irm | iex`):
+
+```powershell
+iex (irm https://hermesagent.com/install.ps1) -Product liaq
+```
+
+- Default data root: `%LOCALAPPDATA%\hermes` for Hermes, `%LOCALAPPDATA%\liaq` for
+  Liaq (`-HermesHome` overrides).
+- The installer bootstraps its own pinned Git and uv; neither needs to be on PATH.
+- The `liaq` (or `hermes`) command is published to `%LOCALAPPDATA%\<product>\bin` and
+  added to the User PATH, so it resolves in new PowerShell / CMD sessions.
+- Liaq honors `LIAQ_HOME` over `HERMES_HOME`, and falls back to `~/.liaq` when neither
+  is set; Hermes falls back to `~/.hermes`.
+
+Updates and reruns preserve user configuration; use `liaq uninstall` / `hermes
+uninstall` (with `--full` to also erase data) to remove a Windows installation.
 
 If you want to install & run Hermes Desktop after a command-line only install, simply run
 ```bash
@@ -97,6 +117,69 @@ hermes desktop
 Use the [Termux APT package](./termux.md) on aarch64 Android devices.
 Configure its signed repository before running `pkg install hermes-agent`.
 The desktop/server scripts are not the Termux installation path.
+
+### Docker installation
+
+The Liaq Runtime Docker image builds the full source checkout — Python, the
+managed dependencies (hash-verified against `pm/lock.json`), pinned Chromium,
+and the prebuilt TUI and web frontends — and runs the `hermes` or `liaq`
+command as its entrypoint. User data lives under `/opt/data` (the image's
+`HERMES_HOME`), exposed as a volume so it survives container recreation.
+
+#### Build
+
+```bash
+docker build -t liaq-runtime -f Dockerfile .
+```
+
+The image is multi-arch (amd64/arm64) and pins its base image digest and the
+pm toolchain versions; it bakes in no `.env`, API keys, or credentials.
+
+#### Run
+
+Run the default `hermes` command with the Liaq home persisted in a volume:
+
+```bash
+docker run --rm -it \
+  -v "$HOME/.liaq:/opt/data" \
+  liaq-runtime:stage2
+```
+
+Run the `liaq` command explicitly (Liaq resolves `LIAQ_HOME` > `HERMES_HOME`;
+the image sets `HERMES_HOME=/opt/data`, so mount the Liaq home there):
+
+```bash
+docker run --rm -it \
+  -v "$HOME/.liaq:/opt/data" \
+  liaq-runtime:stage2 liaq
+```
+
+Pass secrets through the environment or an env file — never bake them into the
+image or pass them as build arguments:
+
+```bash
+docker run --rm -it \
+  -v "$HOME/.liaq:/opt/data" \
+  --env-file .env \
+  liaq-runtime:stage2 liaq
+```
+
+#### Persistence
+
+Mount the Liaq home directory (default `~/.liaq`, or the value of `LIAQ_HOME`)
+at `/opt/data`. The container runs as a non-root `hermes` user (UID 10000 by
+default, remappable at boot with `HERMES_UID`/`HERMES_GID` / `PUID`/`PGID`) and
+the stage2 hook chowns the volume on first boot, so files written inside the
+container stay owned by the host user.
+
+To upgrade, rebuild the image and run it again with the same volume —
+configuration, sessions, and credentials persist across recreation. Do not
+store the only copy of user data inside the container's writable layer.
+
+The dashboard binds to `127.0.0.1` by default; do not expose it on `0.0.0.0`
+without a reverse proxy and authentication. The container does not mount the
+host Docker socket and does not require host networking.
+
 
 ### What the source installer does
 
@@ -135,15 +218,63 @@ directory; a failed step prints its last lines and the log path. CI (`CI` or
 `GITHUB_ACTIONS` set), redirected output, `--verbose` / `-Verbose` or
 `HERMES_INSTALL_VERBOSE=1` stream everything instead.
 
+### Native POSIX Installer — Stage 1 Status
+
+Stage 1 (Native POSIX Liaq Installer) is **COMPLETE**. End-to-end verification
+was executed successfully in an isolated environment:
+
+| Milestone | Status | Notes |
+|-----------|--------|-------|
+| Installer architecture and product selection | PASS | `install.sh` selects the `liaq` product and channel |
+| Liaq launcher and home resolution | PASS | `~/.local/bin/liaq` shim and `HERMES_HOME` resolution verified |
+| Regression tests | PASS | Existing installer regression tests pass |
+| Full clean installation | PASS | Clean install in isolated temp directory; all required components installed |
+| Fresh-shell verification | PASS | New shell resolves the `liaq` command, launcher, and home directory |
+| Update verification | PASS | `hermes update` preserves user `config.yaml` and `.env` data |
+| Rerun/idempotency verification | PASS | Re-running the installer does not duplicate PATH entries or launchers |
+| Uninstall verification | PASS | `hermes uninstall --full` removes only intended installation files |
+
+#### Environmental limitation
+
+Package installation requires downloading Python wheels from PyPI. In some
+network environments, uv's build-system dependency resolution times out
+contacting `pypi.org/simple` (even though direct file downloads succeed). A
+local simple-index mirror was used successfully during verification. This is an
+environmental limitation, not an installer defect.
+
+#### Deferred work
+
+None.
+
+#### Stage 2 Status — Windows and Docker
+
+Stage 2 extends Liaq Runtime to native Windows (`scripts/install.ps1`) and Docker
+(`Dockerfile`, `docker-compose.yml`). The implementation mirrors the Stage 1 POSIX
+behavior (product selection, config preservation, update/rerun/idempotency) using
+platform-native mechanisms, without changing the POSIX installer or the default
+Hermes experience.
+
+| Platform | Milestone | Status | Notes |
+|---|---|---|---|
+| Windows | `install.ps1` `-Product liaq` / `-Product hermes` | IMPLEMENTED | Product-branded banner, `%LOCALAPPDATA%\liaq` default home for Liaq, `liaq` launcher on User PATH, `liaq uninstall`/`hermes uninstall --full` for removal. |
+| Windows | Clean install, update, rerun, uninstall lifecycle | UNVERIFIED | Requires a native Windows host (PowerShell 5.1 / pwsh); not executable in this Linux environment. |
+| Docker | Image build, `hermes` / `liaq` entrypoint, `/opt/data` volume | IMPLEMENTED | Image builds the full checkout; `liaq` is a first-class console script. |
+| Docker | Build + execution + persistence verification | PENDING | Requires a Docker daemon; build was in progress at the time of this report. |
+
+Windows and Docker are isolated from the POSIX installer: `--product liaq` on
+`install.sh` and the default Hermes installation are unchanged.
+
+
 #### Install layout
 
 | Method | Code | CLI entry point | Default user data |
 |---|---|---|---|
 | POSIX source script | `~/.hermes/hermes-agent/` | `~/.local/bin/hermes` wrapper | `~/.hermes/` |
 | Windows source script | `%LOCALAPPDATA%\hermes\hermes-agent\` | `%LOCALAPPDATA%\hermes\bin\` | `%LOCALAPPDATA%\hermes\` |
+| Windows source script (`-Product liaq`) | `%LOCALAPPDATA%\liaq\liaq-agent\` | `%LOCALAPPDATA%\liaq\bin\` | `%LOCALAPPDATA%\liaq\` |
 | Desktop bundle (macOS / Windows) | Inside the installed app package | Packaged launchers; Windows execution aliases | Platform default Hermes data directory |
 | Linux AppImage bundle | `agent-payload` unpacked on each build's first FUSE-mounted launch into `$XDG_DATA_HOME/hermes/bundles/<version>-<commit>-<build time>/` (default `~/.local/share/hermes/bundles/`); an extracted AppImage runs it in place | Symlinks in `~/.local/bin/`: `hermes` (stable), `hermes-canary` (canary), `hermes-<short-sha>` (local and other commit builds) | `~/.hermes/` |
-| Docker | `/opt/hermes/` | Image entrypoint and `hermes` shim | Mounted `/opt/data/` |
+| Docker | `/opt/hermes/` | Image entrypoint and `hermes` / `liaq` shim | Mounted `/opt/data/` |
 | Termux APT | `$PREFIX/lib/hermes-agent/` | Symlinks in `$PREFIX/bin/` | `~/.hermes/` |
 
 `HERMES_HOME` selects user data. The POSIX script's `--dir` selects its source

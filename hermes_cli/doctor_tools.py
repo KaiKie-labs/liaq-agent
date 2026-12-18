@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 from hermes_cli.doctor_platform import _system_package_install_cmd
 from hermes_cli.doctor_report import Finding, _fail_and_issue, check_bool, check_info, check_ok, check_warn, doctor_check
+from hermes_cli.product_identity import cli_cmd
 from hermes_cli.vercel_auth import describe_vercel_auth
 from hermes_constants import is_termux as _is_termux
 from hermes_platform.resolver.git import inspect_git
@@ -180,6 +181,23 @@ def _missing_api_key_toolsets_for_summary(unavailable: list[dict]) -> list[dict]
     api_key_unavailable = [item for item in unavailable if _setup_gated(item)]
     enabled_toolsets = _enabled_cli_toolsets_for_doctor()
     return api_key_unavailable if enabled_toolsets is None else [i for i in api_key_unavailable if str(i.get("name") or "") in enabled_toolsets]
+
+
+def _provider_credential_configured() -> bool:
+    """True when at least one provider has a credential configured (key, endpoint, or OAuth login).
+
+    Used to demote missing-optional-API-key from a fatal doctor issue to a warning:
+    Liaq is operational whenever any configured provider can serve turns, even if optional
+    toolsets (image_gen, x_search, …) lack their own keys.
+    """
+    from hermes_cli.doctor import HERMES_HOME
+    from hermes_cli.config_effective import load_user_config_effective
+    from hermes_cli.doctor_config import _config_credential_source
+    try:
+        cfg = load_user_config_effective(HERMES_HOME / "config.yaml")
+        return bool(_config_credential_source(cfg))
+    except Exception:
+        return False
 
 
 @doctor_check()
@@ -524,7 +542,14 @@ def _check_tool_availability(should_fix: bool, f: Finding) -> None:
     # disabled toolsets may warn above but must not pollute it.
     api_disabled = _missing_api_key_toolsets_for_summary(unavailable)
     if api_disabled or any(status != "ok" for status, _, _ in web_rows):
-        f.issues.append("Run 'hermes setup' to configure missing API keys for full tool access")
+        # A missing optional provider key is not fatal when another configured provider works.
+        # Only treat missing API keys as a genuine failure when no provider is configured at all.
+        if _provider_credential_configured():
+            names = ", ".join(i.get("name", "?") for i in api_disabled) if api_disabled else "web search/extract"
+            check_warn("Optional API keys missing",
+                       f"({names} need keys; core provider is configured — Liaq is operational)")
+        else:
+            f.issues.append(f"Run '{cli_cmd()} setup' to configure missing API keys for full tool access")
     _warn_partially_stripped_toolsets(f)
 
 

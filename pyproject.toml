@@ -609,6 +609,7 @@ build-backend = "setuptools.build_meta"
 
 [project.scripts]
 hermes = "hermes_cli.main:main"
+liaq = "liaq_cli.main:main"
 hermes-agent = "agent.legacy_cli:main"
 hermes-acp = "acp_adapter.entry:main"
 
@@ -770,6 +771,8 @@ include = [
   "bots.*",
   "terminal_backends",
   "terminal_backends.*",
+  "liaq_cli",
+  "liaq_cli.*",
 ]
 
 [tool.setuptools.package-data]

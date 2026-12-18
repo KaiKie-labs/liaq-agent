@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Concept 2: "The Stair" — Hidden L in negative space.
+     A ┐-shaped solid form (top bar + right bar, stepped down). The empty
+     space in the upper-right forms ┐ — an L rotated 90° counter-clockwise,
+     revealed through negative space. The vertical stroke runs down the
+     right side; the horizontal stroke extends left at the top of that
+     stroke. More slender silhouette than Concept 1, different void
+     position and orientation. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+  <path d="M0,0h24v24h-14v-6h-6v-8H0z" fill="currentColor"/>
+</svg>

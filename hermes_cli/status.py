@@ -22,6 +22,7 @@ from hermes_cli.vercel_auth import describe_vercel_auth
 from hermes_cli.status_auth import (  # renderers wired into _SECTIONS below
     _render_api_keys, _render_apikey_providers, _render_auth_providers, _render_nous_gateway)
 from hermes_constants import OPENROUTER_MODELS_URL
+from hermes_cli.product_identity import cli_cmd, is_liaq, product_icon, product_name, product_terminal_icon
 
 
 def check_mark(ok: bool) -> str:
@@ -102,7 +103,7 @@ def _estop_status_line():
     if state is None:
         return None
     reason = state.get("reason")
-    return f"⏸️  PAUSED (global emergency stop{f' — reason: {reason}' if reason else ''}; `hermes resume` to lift)"
+    return f"⏸️  PAUSED (global emergency stop{f' — reason: {reason}' if reason else ''}; `{cli_cmd()} resume` to lift)"
 
 
 # --- Data tables driving the per-section renderers -------------------------
@@ -128,7 +129,7 @@ def _banner(lines, *styles) -> None:
 
 def _render_header(ctx):
     _banner(("┌─────────────────────────────────────────────────────────┐",
-             "│                 ☤ Hermes Agent Status                  │",
+              f"│                 {product_terminal_icon()} {product_name()} Status                  │",
              "└─────────────────────────────────────────────────────────┘"), Colors.CYAN)
     paused = _estop_status_line()
     if paused:
@@ -172,8 +173,9 @@ def _render_terminal(ctx):
         auth_status = describe_vercel_auth()
         _kv("Image:", os.getenv('TERMINAL_VERCEL_RUNTIME') or terminal_cfg.get('vercel_runtime')
             or os.getenv('TERMINAL_VERCEL_IMAGE') or terminal_cfg.get('vercel_image') or DEFAULT_VERCEL_IMAGE)
+        _vercel_msg = f"missing (run {cli_cmd()} setup terminal and select Vercel Sandbox, then restart {product_name()})"
         _kv_flag("SDK:", importlib.util.find_spec("vercel") is not None, "installed",
-                 "missing (run hermes setup terminal and select Vercel Sandbox, then restart Hermes)")
+                 _vercel_msg)
         _kv("Auth:", f"{check_mark(auth_status.ok)} {auth_status.label}")
         for line in auth_status.detail_lines:
             _kv("Auth detail:", line)
@@ -356,7 +358,7 @@ def _render_deep(ctx):
 
 
 def _render_footer(ctx):
-    _banner(("─" * 60, "  Run 'hermes doctor' for detailed diagnostics", "  Run 'hermes setup' to configure"),
+    _banner(("─" * 60, f"  Run '{cli_cmd()} doctor' for detailed diagnostics", f"  Run '{cli_cmd()} setup' to configure"),
             Colors.DIM)
     print()
 
@@ -417,7 +419,7 @@ def _render_summary(ctx):
     _render_web_row(ctx)
     _summary_row("Platforms:", _connected_platform_labels, "none configured")
     _kv("Jobs:", _cron_summary())
-    _banner(("  Run 'hermes status --full' for every section",), Colors.DIM)
+    _banner((f"  Run '{cli_cmd()} status --full' for every section",), Colors.DIM)
     print()
 
 

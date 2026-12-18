@@ -9,6 +9,7 @@ from hermes_cli.doctor_report import (
     Finding, _fail_and_issue, _section, check_bool, check_fail, check_info, check_ok, check_warn, doctor_check,
     warn_on_error,
 )
+from hermes_cli.product_identity import cli_cmd
 
 
 # Legacy config keys still read for back-compat: warn-only with the modern replacement, never auto-migrated
@@ -175,7 +176,7 @@ def _check_env_file(should_fix: bool, f: Finding) -> None:
             check_ok("API key or custom endpoint configured", f"({source})")
         else:
             check_warn(f"No API key found in {_DHH}/.env, config.yaml or the credential pool")
-            f.issues.append("Run 'hermes setup' to configure API keys")
+            f.issues.append(f"Run '{cli_cmd()} setup' to configure API keys")
     elif (PROJECT_ROOT / '.env').exists():  # project root as fallback
         check_ok(".env file exists (in project directory)")
     else:
@@ -187,11 +188,11 @@ def _check_env_file(should_fix: bool, f: Finding) -> None:
             with warn_on_error(""):
                 os.chmod(str(env_path), 0o600)
             check_ok(f"Created empty {_DHH}/.env")
-            check_info("Run 'hermes setup' to configure API keys")
+            check_info(f"Run '{cli_cmd()} setup' to configure API keys")
             f.fixed += 1
         else:
-            check_info("Run 'hermes setup' to create one")
-            f.issues.append("Run 'hermes setup' to create .env")
+            check_info(f"Run '{cli_cmd()} setup' to create one")
+            f.issues.append(f"Run '{cli_cmd()} setup' to create .env")
 
 
 def _known_provider_ids(cfg: dict) -> tuple[set, list, Optional[Callable[..., Any]], Optional[Callable[..., Any]], Optional[Callable[..., Any]]]:
@@ -449,9 +450,9 @@ def _validate_model_config(config_path, issues: list) -> None:
         with warn_on_error(""):
             if not _provider_has_credentials(runtime_provider):
                 _fail_and_issue(f"model.provider '{runtime_provider}' is set but no API key is configured",
-                                f"(add it to {_DHH}/.env or run 'hermes setup')",
-                                f"No credentials found for provider '{runtime_provider}'. Run 'hermes setup' or set the provider's "
-                                f"API key in {_DHH}/.env, or switch providers with 'hermes config set model.provider <name>'", issues)
+                                f"(add it to {_DHH}/.env or run '{cli_cmd()} setup')",
+                                f"No credentials found for provider '{runtime_provider}'. Run '{cli_cmd()} setup' or set the provider's "
+                                f"API key in {_DHH}/.env, or switch providers with '{cli_cmd()} config set model.provider <name>'", issues)
     with warn_on_error(""):
         # Presence-sensitive: the key must be read where a turn reads it (managed overlay, ${VAR}).
         from hermes_cli.config_effective import load_user_config_effective
@@ -576,7 +577,7 @@ def _drift_config_version(f: Finding, should_fix: bool, config_path) -> None:
         f.fixed += 1
     except Exception as mig_err:
         check_warn(f"Auto-migration failed: {mig_err}")
-        f.issues.append("Run 'hermes setup' to migrate config")
+        f.issues.append(f"Run '{cli_cmd()} setup' to migrate config")
 
 
 def _failing_boot_migration():

@@ -53,6 +53,7 @@ from hermes_cli.cli_panel import _Panel
 from hermes_cli.cli_tui.inline_commands import enter_inline_command
 from hermes_cli.cli_tui_wrap import _prefix_wrapped_rows, _wrap_rows
 from hermes_cli.gateway_connection import stop_newest_wait
+from hermes_cli.product_identity import product_terminal_icon
 
 # Rows below an overlay panel taken by spinner/tool-progress, status bar, input, separators and
 # prompt symbol (measured ~6 during live PTY approval prompts) — shared by every panel budget.
@@ -311,7 +312,7 @@ class CLITuiMixin:
         if self._command_running:
             return _state_fragment("class:prompt-working", self._command_spinner_frame())
         if self._agent_running:
-            return _state_fragment("class:prompt-working", "☤")
+            return _state_fragment("class:prompt-working", product_terminal_icon())
         if self._voice_mode:
             return _state_fragment("class:voice-prompt", "🎤")
         return [("class:prompt", symbol)]

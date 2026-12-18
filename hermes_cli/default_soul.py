@@ -70,3 +70,16 @@ def is_legacy_template_soul(text: str) -> bool:
     """
     normalized = _normalize_soul(text)
     return any(normalized == _normalize_soul(t) for t in _LEGACY_TEMPLATE_SOULS)
+
+
+def is_unmodified_hermes_default_soul(text: str) -> bool:
+    """True if ``text`` is an auto-seeded Hermes SOUL.md default carrying zero user intent.
+
+    Covers the current ``DEFAULT_SOUL_MD`` and every legacy template in ``_LEGACY_TEMPLATE_SOULS``.
+    Such a file was never authored by the user, so correcting it *in memory* for Liaq is safe; it is
+    never rewritten on disk (Liaq and Hermes may share the same home).
+    """
+    normalized = _normalize_soul(text)
+    if normalized == _normalize_soul(DEFAULT_SOUL_MD):
+        return True
+    return is_legacy_template_soul(text)

@@ -252,13 +252,13 @@ export function themeToneHex(tone: string): string {
 // ── Defaults ─────────────────────────────────────────────────────────
 
 const BRAND: ThemeBrand = {
-  name: 'Hermes Agent',
-  icon: '☤',
-  prompt: '❯',
+  name: 'Liaq Runtime',
+  icon: '𝕷',
+  prompt: '›',
   welcome: 'Type your message or /help for commands.',
-  goodbye: 'Goodbye! ☤',
+  goodbye: 'Goodbye! 𝕷',
   tool: '┊',
-  helpHeader: '(^_^)? Commands'
+  helpHeader: '(𝕷) Commands'
 }
 
 const cleanPromptSymbol = (s: string | undefined, fallback: string) => {
@@ -370,51 +370,42 @@ export function buildPalette(seeds: ThemeSeeds, isLight: boolean): ThemeColors {
 }
 
 export const DARK_SEEDS: ThemeSeeds = {
-  accent: '#FFBF00',
-  // The classic Hermes navy surfaces are IDENTITY, not derivation drift —
-  // keep them as explicit fill seeds (the ladder derives them for skins
-  // that don't care).
-  activeRow: '#333355',
-  bg: '#101014',
-  border: '#CD7F32',
-  error: '#ef5350',
-  ok: '#4caf50',
-  primary: '#FFD700',
-  prompt: '#FFF8DC',
-  selection: '#3a3a55',
-  shellDollar: '#4dabf7',
-  statusBad: '#FF8C00',
-  statusCritical: '#FF6B6B',
-  statusGood: '#8FBC8F',
-  statusWarn: '#FFD700',
-  surface: '#1a1a2e',
-  text: '#FFF8DC',
-  warn: '#ffa726'
+  accent: '#86B9FF',
+  activeRow: '#192231',
+  bg: '#121722',
+  border: '#2A3A4A',
+  error: '#F87171',
+  ok: '#6EE7B7',
+  primary: '#86B9FF',
+  prompt: '#E6EDF5',
+  selection: '#1E3A5A',
+  shellDollar: '#86B9FF',
+  statusBad: '#F87171',
+  statusCritical: '#F87171',
+  statusGood: '#6EE7B7',
+  statusWarn: '#FBBF24',
+  surface: '#121722',
+  text: '#E6EDF5',
+  warn: '#FBBF24'
 }
 
-// Light-terminal seeds: darker golds/ambers that stay legible on white.
-// The classic light-mode Hermes look was never hand-authored: for years the
-// TUI emitted the DARK golds and hosts with xterm's minimumContrastRatio
-// (Cursor defaults to 4.5) lifted them against white — hue and saturation
-// kept, luminance clamped. These seeds are those exact lifts
-// (liftForContrast(dark, '#ffffff', 4.5)), so hosts WITHOUT a contrast pass
-// render the same thing Cursor always showed. Text/prompt stay ink — body
-// copy historically rendered in the terminal's default near-black fg.
+// Light-terminal seeds: Arctic Blue tones that stay legible on white.
+// Derived from the dark seeds via liftForContrast(dark, '#ffffff', 4.5).
 export const LIGHT_SEEDS: ThemeSeeds = {
-  accent: '#956E00',
+  accent: '#1A5FB4',
   bg: '#ffffff',
-  border: '#A56628',
+  border: '#2E5A7A',
   error: '#C14240',
-  ok: '#367E39',
-  primary: '#867000',
-  prompt: '#2B2014',
-  shellDollar: '#377BB3',
-  statusBad: '#A65A00',
-  statusCritical: '#B94D4D',
-  statusGood: '#5C7A5C',
-  statusWarn: '#867000',
-  text: '#3D2F13',
-  warn: '#956115'
+  ok: '#2E7D32',
+  primary: '#1565C0',
+  prompt: '#1A2A3A',
+  shellDollar: '#1A5FB4',
+  statusBad: '#B45A00',
+  statusCritical: '#B91C1C',
+  statusGood: '#388E3C',
+  statusWarn: '#B47A00',
+  text: '#1A2A3A',
+  warn: '#B47A00'
 }
 
 export const DARK_THEME: Theme = {

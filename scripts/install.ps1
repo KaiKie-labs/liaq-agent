@@ -1,4 +1,4 @@
-# Hermes Agent bootstrap: git checkout + venv + hermes command on PATH.
+# Hermes Agent / Liaq Runtime bootstrap: git checkout + venv + product command on PATH.
 # Heavy dependencies (tool binaries, browsers, node) are pm's job after
 # this: `hermes pm install`. Stage protocol kept for Hermes-Setup:
 #   -Manifest             print the stage list as JSON
@@ -12,6 +12,10 @@
 #   -NoGatewayService     do not install the background service; the choice
 #                         is saved
 #   -ProtocolVersion      print the stage protocol version
+#   -Product hermes|liaq  product to install. hermes (default) preserves the
+#                         upstream Hermes experience; liaq installs Liaq Runtime
+#                         (Liaq-branded banner, %LOCALAPPDATA%\liaq default home,
+#                         `liaq` command). Also $env:HERMES_INSTALL_PRODUCT.
 #   -SkipBrowser          do not install the browser (Chromium); remembered by
 #                         later installs and `hermes update`, undone by
 #                         `hermes pm install chromium`
@@ -30,6 +34,10 @@ param(
     [string]$Branch = "main",
     [string]$Commit = "",
     [string]$Channel = $(if ($env:HERMES_INSTALL_CHANNEL) { $env:HERMES_INSTALL_CHANNEL } else { "" }),
+    # The product to install: hermes (the default, preserving the upstream Hermes
+    # experience) or liaq (Liaq Runtime). Controls branding, the default data
+    # directory, the launcher name, and help text. Also $env:HERMES_INSTALL_PRODUCT.
+    [string]$Product = $(if ($env:HERMES_INSTALL_PRODUCT) { $env:HERMES_INSTALL_PRODUCT } else { "hermes" }),
     [string]$HermesHome = $(if ($env:HERMES_HOME) { $env:HERMES_HOME } else { "$env:LOCALAPPDATA\hermes" }),
     [string]$InstallDir = $(if ($env:HERMES_HOME) { "$env:HERMES_HOME\hermes-agent" } else { "$env:LOCALAPPDATA\hermes\hermes-agent" }),
     [switch]$Manifest,
@@ -333,17 +341,21 @@ function Initialize-ResolvedPaths {
     # overwritten by a default. The script's own $PSBoundParameters was
     # captured at script scope ($script:BoundParams) because a function body
     # sees its own binding, not the script's.
+    # The product (hermes default preserves upstream; liaq is Liaq Runtime) shapes
+    # the default data root and the default checkout name, mirroring
+    # scripts/install.sh. An explicit -HermesHome / -InstallDir always wins.
+    $defaultProductRoot = if ($Product -ceq 'liaq') { 'liaq' } else { 'hermes' }
     $resolvedHome = if ($script:BoundParams.ContainsKey('HermesHome')) {
         ConvertTo-LongPath $HermesHome
     } else {
         ConvertTo-LongPath $(
-            if ($env:HERMES_HOME) { $env:HERMES_HOME } else { "$env:LOCALAPPDATA\hermes" }
+            if ($env:HERMES_HOME) { $env:HERMES_HOME } else { "$env:LOCALAPPDATA\$defaultProductRoot" }
         )
     }
     $resolvedDir = if ($script:BoundParams.ContainsKey('InstallDir')) {
         ConvertTo-LongPath $InstallDir
     } else {
-        Join-Path $resolvedHome 'hermes-agent'
+        Join-Path $resolvedHome "${Product}-agent"
     }
     # A HermesHome equal to or inside InstallDir puts the pm tool store
     # (<home>\tools) inside the checkout: the repository stage's
@@ -693,9 +705,10 @@ function Write-Warn([string]$msg) { Write-Host "[!] $msg" -ForegroundColor Yello
 function Write-Err([string]$msg) { Write-Host "[X] $msg" -ForegroundColor Red }
 
 function Write-Banner {
+    $productName = if ($Product -ceq 'liaq') { 'Liaq Runtime Installer' } else { 'Hermes Agent Installer' }
     Write-Host ""
     Write-Host "+---------------------------------------------------------+" -ForegroundColor Magenta
-    Write-Host "|             * Hermes Agent Installer                    |" -ForegroundColor Magenta
+    Write-Host "|             * $productName                    |" -ForegroundColor Magenta
     Write-Host "+---------------------------------------------------------+" -ForegroundColor Magenta
     Write-Host "|  An open source AI agent by Nous Research.              |" -ForegroundColor Magenta
     Write-Host "+---------------------------------------------------------+" -ForegroundColor Magenta
@@ -894,7 +907,7 @@ function Emit-Frame([bool]$ok, [string]$name, [bool]$skipped, [string]$reason = 
 $ProductTitle = if ($IncludeDesktop) { "Install command and app + desktop" } else { "Install command and app" }
 $Stages = @(
     @{ name = "prerequisites"; title = "System prerequisites"; category = "runtime"; needs_user_input = $false },
-    @{ name = "repository"; title = "Download Hermes Agent"; category = "runtime"; needs_user_input = $false },
+    @{ name = "repository"; title = "Download $(if ($Product -ceq 'liaq') { 'Liaq Runtime' } else { 'Hermes Agent' })"; category = "runtime"; needs_user_input = $false },
     @{ name = "venv"; title = "Create Python environment"; category = "runtime"; needs_user_input = $false },
     @{ name = "python-deps"; title = "Install Python dependencies"; category = "runtime"; needs_user_input = $false },
     @{ name = "config"; title = "Prepare config and skills"; category = "configuration"; needs_user_input = $false },
@@ -1343,7 +1356,8 @@ function Stage-Repository {
             }
             Move-Item -LiteralPath $tree -Destination $InstallDir
             Disable-TreelessGraphWrites $InstallDir
-            Write-Ok "Hermes Agent cloned"
+            $productTitle = if ($Product -ceq 'liaq') { 'Liaq' } else { 'Hermes' }
+            Write-Ok "$productTitle Agent cloned"
         } finally {
             Remove-Item -LiteralPath $staged -Recurse -Force -ErrorAction SilentlyContinue
         }
@@ -1506,7 +1520,8 @@ function Write-PathReloadHint {
     # iex'd text always runs in the caller's process, where the prepend in
     # Set-LauncherUserPath already made `hermes` resolvable.
     if (-not $script:RunAsFile -or $script:BinDirOnCallerPath -ne $false) { return }
-    Log 'Restart your terminal to use hermes, or run: $env:Path = [Environment]::GetEnvironmentVariable(''Path'',''User'') + '';'' + [Environment]::GetEnvironmentVariable(''Path'',''Machine'')'
+    $productCmd = if ($Product -ceq 'liaq') { 'liaq' } else { 'hermes' }
+    Log "Restart your terminal to use $productCmd, or run: $env:Path = [Environment]::GetEnvironmentVariable(''Path'',''User'') + '';'' + [Environment]::GetEnvironmentVariable(''Path'',''Machine'')'"
 }
 
 function Stage-Config {
@@ -1524,7 +1539,7 @@ function Stage-Config {
     Write-Ok "config prepared in $HermesHome"
 }
 
-function Invoke-InstalledHermes([string[]]$CommandArgs) {
+function Invoke-InstalledHermes([string[]]$CommandArgs, [string]$Module = 'hermes_cli.main') {
     # Load the helper from its text, not its path. Under `irm | iex` this
     # installer runs as a string that execution policy never checks, but
     # dot-sourcing a .ps1 from disk is a file load. The default Restricted
@@ -1533,17 +1548,17 @@ function Invoke-InstalledHermes([string[]]$CommandArgs) {
     . ([ScriptBlock]::Create([IO.File]::ReadAllText($runtimeHelper)))
     # Not `$command`: Invoke-Native's `$Command` parameter shadows it
     # (names are case-insensitive) and the block would invoke itself.
-    $runtimeCommand = @(Get-HermesRuntimeCommand -InstallRoot $InstallDir)
+    $runtimeCommand = @(Get-HermesRuntimeCommand -InstallRoot $InstallDir -Module $Module)
     $runtimeArgs = @($runtimeCommand | Select-Object -Skip 1) + $CommandArgs
     Invoke-Native { & $runtimeCommand[0] @runtimeArgs }
     if ($LASTEXITCODE) {
         $class = @{ setup = 'setup_failed'; gateway = 'gateway_failed' }[$CommandArgs[0]]
-        Fail "hermes $($CommandArgs -join ' ') failed (exit $LASTEXITCODE)" $(if ($class) { $class } else { 'other' })
+        Fail "$Product $($CommandArgs -join ' ') failed (exit $LASTEXITCODE)" $(if ($class) { $class } else { 'other' })
     }
 }
 
 function Save-GatewayDecline {
-    try { Invoke-InstalledHermes @('gateway', 'install', '--decline') }
+    try { Invoke-InstalledHermes @('gateway', 'install', '--decline') -Module (if ($Product -ceq 'liaq') { 'liaq_cli.main' } else { 'hermes_cli.main' }) }
     catch { $script:FailureClass = ""; Write-Warn "could not save the gateway service choice: $_" }
 }
 
@@ -1552,7 +1567,7 @@ function Test-GatewayServiceEnabled {
     try {
         $runtimeHelper = Join-Path $InstallDir 'scripts/desktop-update/runtime.ps1'
         . ([ScriptBlock]::Create([IO.File]::ReadAllText($runtimeHelper)))
-        $runtimeCommand = @(Get-HermesRuntimeCommand -InstallRoot $InstallDir)
+        $runtimeCommand = @(Get-HermesRuntimeCommand -InstallRoot $InstallDir -Module (if ($Product -ceq 'liaq') { 'liaq_cli.main' } else { 'hermes_cli.main' }))
         $runtimeArgs = @($runtimeCommand | Select-Object -Skip 1) + @('gateway', 'service-status', '--json')
         $out = & $runtimeCommand[0] @runtimeArgs 2>$null | Out-String
         return [bool](($out | ConvertFrom-Json).enabled)
@@ -1563,7 +1578,7 @@ function Stage-Setup {
     if ($NonInteractive) { return }
     # Save -NoGatewayService before setup runs, so setup never asks about the service.
     if ($NoGatewayService) { Save-GatewayDecline }
-    Invoke-InstalledHermes @('setup')
+    Invoke-InstalledHermes @('setup') -Module (if ($Product -ceq 'liaq') { 'liaq_cli.main' } else { 'hermes_cli.main' })
 }
 
 function Stage-Gateway {
@@ -1571,17 +1586,18 @@ function Stage-Gateway {
     if ($InstallGatewayService) {
         # Best effort: a host that cannot run a login service must not fail the install. The
         # frame's reason tells Hermes-Setup that login start did not turn on.
-        try { Invoke-InstalledHermes @('gateway', 'install', '--if-missing', '--start-on-login', '--no-start-now') }
+        try { Invoke-InstalledHermes @('gateway', 'install', '--if-missing', '--start-on-login', '--no-start-now') -Module (if ($Product -ceq 'liaq') { 'liaq_cli.main' } else { 'hermes_cli.main' }) }
         catch { $script:FailureClass = ""; Write-Warn "gateway service install failed: $_" }
         if (-not (Test-GatewayServiceEnabled)) {
             $script:StageReason = "gateway service not enabled"
-            Write-Warn "gateway service not installed; run 'hermes gateway install' later"
+            $productCmd = if ($Product -ceq 'liaq') { 'liaq' } else { 'hermes' }
+            Write-Warn "gateway service not installed; run '$productCmd gateway install' later"
         }
         return
     }
     if ($NonInteractive) { return }
     # Setup installs the service when it handles the gateway; ask only if it did not.
-    Invoke-InstalledHermes @('gateway', 'install', '--if-missing')
+    Invoke-InstalledHermes @('gateway', 'install', '--if-missing') -Module (if ($Product -ceq 'liaq') { 'liaq_cli.main' } else { 'hermes_cli.main' })
 }
 
 function Stage-Desktop {
@@ -1651,8 +1667,11 @@ function Stage-Complete {
         }
         $marker | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $InstallDir ".hermes-bootstrap-complete") -Encoding UTF8
     }
-    if ($Channel) { Invoke-InstalledHermes @('update', '--set-channel', $Channel) }
-    if ($commit) { Write-Ok "Hermes Agent install complete (pinned $commit). Run: hermes" }
+    if ($Channel) { Invoke-InstalledHermes @('update', '--set-channel', $Channel) -Module (if ($Product -ceq 'liaq') { 'liaq_cli.main' } else { 'hermes_cli.main' }) }
+    if ($commit) {
+        $productName = if ($Product -ceq 'liaq') { 'Liaq Runtime' } else { 'Hermes Agent' }
+        $productCmd = if ($Product -ceq 'liaq') { 'liaq' } else { 'hermes' }
+        Write-Ok "$productName install complete (pinned $commit). Run: $productCmd"
 }
 
 function New-DesktopShortcuts {
@@ -1743,6 +1762,11 @@ if ($script:IsDotSourced) {
 
 # The normalization prologue runs exactly once per real entry, before any
 # switch is honored, so every contract below sees long-form paths.
+# Product selection (hermes default preserves upstream; liaq is Liaq Runtime)
+# must be validated before paths resolve, since it shapes the default home.
+if ($Product -cnotin @('hermes', 'liaq')) {
+    Fail "-Product must be hermes or liaq, not $Product" other
+}
 Initialize-ResolvedPaths
 
 # Keep uv from discovering uv.toml / pyproject.toml config from whatever

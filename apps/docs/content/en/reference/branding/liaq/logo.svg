@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Liaq Runtime — Hidden L logo (Concept 1: "The Notch").
+     A solid ┌-shaped block with an L-shaped void in the inner corner
+     (┘ rotated 180°), revealed entirely through negative space.
+     Designed for the Arctic Blue visual identity. Works at 16-24px,
+     strong monochrome readability, distinctive silhouette.
+     Transparent background — does not depend on a colored container. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none">
+  <path d="M0,0h24v24h-8v-8h-8v-8H0z" fill="currentColor"/>
+</svg>
