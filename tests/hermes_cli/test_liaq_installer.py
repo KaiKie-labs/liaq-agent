@@ -121,5 +121,152 @@ class TestInstallShProductMode:
         assert 'Run: ${PRODUCT}' in script
 
 
+class TestPowerShell51Compatibility:
+    """scripts/install.ps1 must parse under Windows PowerShell 5.1.
+
+    The following patterns are NOT valid PowerShell 5.1 expressions and were
+    removed from the installer:
+      - $(if (...) {...} else {...})  -- 'if' inside $(...) is parsed as a command name
+      - -Module (if (...) {...} else {...})  -- same, as a parenthesized argument
+    A missing closing brace in Stage-Complete also caused a parser error.
+    """
+
+    def test_no_dollar_if_subexpression(self):
+        """No $(if ...) subexpression patterns remain in install.ps1."""
+        script = Path("/workspaces/liaq-runtime/scripts/install.ps1").read_text()
+        assert "$(if " not in script, "install.ps1 still contains $(if ...) PS 5.1-incompatible pattern"
+
+    def test_no_if_parenthesized_argument(self):
+        """No -Module (if ...) parenthesized-argument patterns remain."""
+        script = Path("/workspaces/liaq-runtime/scripts/install.ps1").read_text()
+        assert "-Module (if " not in script, "install.ps1 still contains -Module (if ...) pattern"
+
+    def test_stage_complete_brace_balanced(self):
+        """Stage-Complete function has balanced braces (no missing close)."""
+        script = Path("/workspaces/liaq-runtime/scripts/install.ps1").read_text()
+        # Find Stage-Complete and count braces to its close
+        idx = script.find("function Stage-Complete {")
+        assert idx != -1, "Stage-Complete function not found"
+        segment = script[idx:]
+        depth = 0
+        in_string = False
+        string_char = None
+        for ch in segment:
+            if in_string:
+                if ch == string_char:
+                    in_string = False
+                continue
+            if ch in ("'", '"'):
+                in_string = True
+                string_char = ch
+                continue
+            if ch == '{':
+                depth += 1
+            elif ch == '}':
+                depth -= 1
+                if depth == 0:
+                    # Function fully closed
+                    return
+        raise AssertionError("Stage-Complete never closes: unbalanced braces")
+
+
+class TestLiaqCliWindowsHome:
+    """liaq_cli.main resolves HERMES_HOME to the Liaq home on Windows."""
+
+    def test_windows_home_is_localappdata_liaq(self, monkeypatch):
+        """On Windows, liaq_cli.main sets HERMES_HOME to %LOCALAPPDATA%\\liaq."""
+        monkeypatch.setenv("LOCALAPPDATA", "C:\\Users\\HP\\AppData\\Local")
+        monkeypatch.delenv("LIAQ_HOME", raising=False)
+        monkeypatch.delenv("HERMES_HOME", raising=False)
+        code = (
+            "import os; "
+            "import liaq_cli.main; "
+            "print(os.environ['HERMES_HOME'])"
+        )
+        env_for_sub = dict(os.environ)
+        env_for_sub.pop("LIAQ_HOME", None)
+        env_for_sub.pop("HERMES_HOME", None)
+        env_for_sub["LOCALAPPDATA"] = "C:\\Users\\HP\\AppData\\Local"
+        result = subprocess.run(
+            [sys.executable, "-c", code],
+            capture_output=True, text=True, env=env_for_sub,
+        )
+        assert result.returncode == 0, result.stderr
+        expected = os.path.join("C:\\Users\\HP\\AppData\\Local", "liaq")
+        assert result.stdout.strip() == expected, \
+            f"got {result.stdout.strip()!r}, expected {expected!r}"
+
+    def test_liaq_home_overrides_windows_default(self, monkeypatch):
+        """LIAQ_HOME takes precedence over the Windows default."""
+        monkeypatch.setenv("LOCALAPPDATA", "C:\\Users\\HP\\AppData\\Local")
+        monkeypatch.setenv("LIAQ_HOME", "C:\\Custom\\LiaqHome")
+        monkeypatch.delenv("HERMES_HOME", raising=False)
+        code = (
+            "import os; "
+            "import liaq_cli.main; "
+            "print(os.environ['HERMES_HOME'])"
+        )
+        env_for_sub = dict(os.environ)
+        env_for_sub["LIAQ_HOME"] = "C:\\Custom\\LiaqHome"
+        env_for_sub.pop("HERMES_HOME", None)
+        env_for_sub["LOCALAPPDATA"] = "C:\\Users\\HP\\AppData\\Local"
+        result = subprocess.run(
+            [sys.executable, "-c", code],
+            capture_output=True, text=True, env=env_for_sub,
+        )
+        assert result.returncode == 0, result.stderr
+        assert result.stdout.strip() == "C:\\Custom\\LiaqHome", \
+            f"got {result.stdout.strip()!r}"
+
+    def test_windows_home_overrides_launcher_hermes_default(self, monkeypatch):
+        """liaq_cli.main overrides a launcher-set HERMES_HOME (%LOCALAPPDATA%\\hermes)."""
+        monkeypatch.setenv("LOCALAPPDATA", "C:\\Users\\HP\\AppData\\Local")
+        monkeypatch.setenv("HERMES_HOME", "C:\\Users\\HP\\AppData\\Local\\hermes")
+        monkeypatch.delenv("LIAQ_HOME", raising=False)
+        code = (
+            "import os; "
+            "import liaq_cli.main; "
+            "print(os.environ['HERMES_HOME'])"
+        )
+        env_for_sub = dict(os.environ)
+        env_for_sub.pop("LIAQ_HOME", None)
+        env_for_sub["HERMES_HOME"] = "C:\\Users\\HP\\AppData\\Local\\hermes"
+        env_for_sub["LOCALAPPDATA"] = "C:\\Users\\HP\\AppData\\Local"
+        result = subprocess.run(
+            [sys.executable, "-c", code],
+            capture_output=True, text=True, env=env_for_sub,
+        )
+        assert result.returncode == 0, result.stderr
+        expected = os.path.join("C:\\Users\\HP\\AppData\\Local", "liaq")
+        assert result.stdout.strip() == expected, \
+            f"got {result.stdout.strip()!r}, expected {expected!r}"
+
+
+class TestInstallerProductBranding:
+    """scripts/install.ps1 is product-aware: Liaq branding for -Product liaq."""
+
+    def test_banner_mentions_liaq_runtime(self):
+        """Liaq banner says 'Liaq Runtime Installer'."""
+        script = Path("/workspaces/liaq-runtime/scripts/install.ps1").read_text()
+        assert "Liaq Runtime Installer" in script
+        assert "Hermes Agent Installer" in script  # default product unchanged
+
+    def test_banner_builder_attribution_liaq(self):
+        """Liaq banner says 'built by Now Research'."""
+        script = Path("/workspaces/liaq-runtime/scripts/install.ps1").read_text()
+        assert "built by Now Research" in script
+
+    def test_completion_mentions_liaq_cmd(self):
+        """Liaq completion message names the liaq command."""
+        script = Path("/workspaces/liaq-runtime/scripts/install.ps1").read_text()
+        assert "$productName install complete" in script
+        assert "Run: $productCmd" in script
+
+    def test_shortcut_names_are_product_aware(self):
+        """Desktop/Start shortcuts use product-aware names."""
+        script = Path("/workspaces/liaq-runtime/scripts/install.ps1").read_text()
+        assert "$shortcutName.lnk" in script
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-v"]))

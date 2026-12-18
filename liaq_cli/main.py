@@ -21,18 +21,24 @@ from pathlib import Path
 # Mark this process as a 'liaq' invocation for any downstream checks
 os.environ["_LIAQ_COMMAND"] = "1"
 
-# Apply liaq home precedence: LIAQ_HOME > HERMES_HOME > platform default
-# This MUST happen before importing hermes_cli.main, because that module's
-# top-level code reads HERMES_HOME for early configuration lookup.
+# Apply liaq home precedence: LIAQ_HOME > product default.
+# The Liaq installer uses a product-specific home (%LOCALAPPDATA%\liaq on
+# Windows, ~/.liaq on POSIX). Always ensure HERMES_HOME points there so the
+# launcher and PM find the committed dependency environment under the right
+# home. The launcher may have pre-set HERMES_HOME to the Hermes default
+# (%LOCALAPPDATA%\hermes / ~/.hermes); override it so Liaq does not resolve
+# Hermes state instead of its own. LIAQ_HOME overrides when set.
 liaq_home = os.environ.get("LIAQ_HOME", "").strip()
 if liaq_home:
-    # LIAQ_HOME explicitly set and non-empty: it wins over HERMES_HOME for liaq
     os.environ["HERMES_HOME"] = liaq_home
+elif "LOCALAPPDATA" in os.environ:
+    # Windows: match the installer's %LOCALAPPDATA%\liaq default home.
+    local_appdata = os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))
+    os.environ["HERMES_HOME"] = os.path.join(local_appdata, "liaq")
 elif not os.environ.get("HERMES_HOME", "").strip():
-    # Neither LIAQ_HOME nor HERMES_HOME set: use Liaq's own default (~/.liaq)
     os.environ["HERMES_HOME"] = str(Path.home() / ".liaq")
-# If LIAQ_HOME not set or empty but HERMES_HOME is set, preserve it as a
-# compatibility fallback — existing Hermes installations are not disturbed.
+# On POSIX, an existing HERMES_HOME is preserved for compatibility with shared
+# Hermes/Liaq homes; on Windows the Liaq home always wins.
 
 # Handle liaq-specific subcommands before delegating
 if len(sys.argv) > 1 and sys.argv[1] == "doctor":
