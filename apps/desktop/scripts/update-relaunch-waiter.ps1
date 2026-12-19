@@ -38,9 +38,9 @@ function Write-WaiterLog([string]$Message) {
 # Hermes has quit and its gateway was drained or stopped, but the update did not install: start the
 # installed app again so its normal startup brings the gateway back (gateway ensure). Best effort.
 function Start-HermesAgain {
-  Write-WaiterLog 'the update did not install; starting Hermes again so its gateway returns'
+  Write-WaiterLog 'the update did not install; starting Liaq again so its gateway returns'
   try { Start-Process "shell:AppsFolder\$($script:familyName)!$($script:appId)" }
-  catch { Write-WaiterLog ('could not start Hermes again: ' + ($_ | Out-String).Trim()) }
+  catch { Write-WaiterLog ('could not start Liaq again: ' + ($_ | Out-String).Trim()) }
 }
 
 # The WinRT setup and the single registration call, kept apart from the retry policy below.

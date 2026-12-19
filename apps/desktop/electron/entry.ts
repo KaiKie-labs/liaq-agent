@@ -40,9 +40,6 @@ function configuredElectronFlags(env: NodeJS.ProcessEnv): string[] {
   const home = resolveDesktopHermesHome({
     home: os.homedir(),
     env,
-    // Linux-only pre-launch path; the win32 legacy-migration probe is never
-    // consulted on posix, so its directoryExists callback is not needed here.
-    directoryExists: () => false,
     readWindowsHome: () => null
   })
 

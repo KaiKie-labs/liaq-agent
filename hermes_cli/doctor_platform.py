@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 from hermes_cli.colors import Colors, color
 from hermes_cli.config import is_nix_install_method, recommended_update_command_for_method
-from hermes_cli.product_identity import cli_cmd
+from hermes_cli.product_identity import cli_cmd, product_name
 from hermes_cli.doctor_report import (
     Finding, _fail_and_issue, _section, check_bool, check_fail, check_info, check_ok, check_warn, doctor_check,
     warn_on_error,
@@ -960,9 +960,9 @@ def _repair_command_link(
         from hermes_cli._launchers import stage_launcher
 
         if stage_launcher(cmd_name, project_root, link_dir) is None:
-            check_fail("Could not publish Hermes launcher")
+            check_fail(f"Could not publish {product_name()} launcher")
             f.manual_issues.append(
-                "Repair the PM store interpreter through the installation owner, then rerun 'hermes doctor --fix'"
+                f"Repair the PM store interpreter through the installation owner, then rerun '{cli_cmd()} doctor --fix'"
             )
             return
         check_ok(f"{verb} PM launcher: {display}/{cmd_name}")
@@ -994,9 +994,9 @@ def _check_command_installation(should_fix: bool, f: Finding) -> None:
     if is_nix_install_method(method) or method in ("docker", "apt"):
         command = shutil.which("hermes")
         if command:
-            check_ok(f"Hermes command managed by {method} ({command})")
+            check_ok(f"{product_name()} command managed by {method} ({command})")
         else:
-            check_warn(f"Hermes command not on PATH ({method}-managed)")
+            check_warn(f"{product_name()} command not on PATH ({method}-managed)")
             f.manual_issues.append(_python_repair_hint())
         return
     resolved = _resolve_command_entry_point(PROJECT_ROOT, f)
@@ -1004,9 +1004,9 @@ def _check_command_installation(should_fix: bool, f: Finding) -> None:
         return
     venv_bin, cmd_name, bundled, pm_launcher = resolved
     if not venv_bin.is_file():
-        check_warn("Hermes entry point not found", f"({venv_bin})")
-        return f.manual_issues.append("Repair or reinstall the Hermes launcher through the installation owner")
-    check_ok(f"Hermes entry point exists ({venv_bin})")
+        check_warn(f"{product_name()} entry point not found", f"({venv_bin})")
+        return f.manual_issues.append(f"Repair or reinstall the {product_name()} launcher through the installation owner")
+    check_ok(f"{product_name()} entry point exists ({venv_bin})")
     prefix = os.environ.get("PREFIX", "")
     termux = bool(prefix and (os.environ.get("TERMUX_VERSION") or "com.termux/files/usr" in prefix))
     link_dir, display = (Path(prefix) / "bin", "$PREFIX/bin") if termux else (Path.home() / ".local" / "bin", "~/.local/bin")

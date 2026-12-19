@@ -1,13 +1,13 @@
 {
-  "name": "hermes",
-  "productName": "Hermes",
+  "name": "liaq",
+  "productName": "Liaq",
   "private": true,
   "version": "0.0.0",
-  "description": "Native desktop shell for Hermes Agent.",
+  "description": "Native desktop shell for Liaq Agent.",
   "author": "Nous Research",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/NousResearch/hermes-agent.git"
+    "url": "git+https://github.com/ayushfordomains/liaq-runtime.git"
   },
   "type": "module",
   "main": "dist/electron-main.mjs",

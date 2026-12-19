@@ -339,7 +339,7 @@ class TestIntegrationWithInstalledEntryPoints:
             timeout=30,
         )
         assert result.returncode == 0
-        assert "Hermes Agent" in result.stdout
+        assert "Liaq Runtime" in result.stdout
 
 
 if __name__ == "__main__":

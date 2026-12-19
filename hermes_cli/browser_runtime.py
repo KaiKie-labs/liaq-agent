@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pm
 from hermes_cli.image_provenance import reads_image_markers
+from hermes_cli.product_identity import cli_cmd, product_name
 from hermes_platform.host.facts import os_family
 
 # Written by the Docker image build with the pm Chromium binary it staged. The binary's path differs
@@ -87,7 +88,7 @@ def chromium_missing_hint() -> str:
 
     if pinned := _configured_executable():  # the pin wins over every other source, so name it
         return (f"browser.executable_path is set to {pinned}, which is not a browser on this machine: fix the "
-                "path, or clear it to use Hermes's Chromium.")
+                f"path, or clear it to use {product_name()}'s Chromium.")
     if is_termux():
         return ("No Chromium found: pm builds none for Termux. Install one with "
                 "`pkg install x11-repo && pkg install chromium`, or set browser.executable_path.")
@@ -97,4 +98,4 @@ def chromium_missing_hint() -> str:
     if _pm_has_no_chromium():
         return ("No Chromium found: pm builds none for this platform. Install your distribution's "
                 "chromium package, or set browser.executable_path.")
-    return "Chromium is not installed: run `hermes pm install chromium`."
+    return f"Chromium is not installed: run `{cli_cmd()} pm install chromium`."

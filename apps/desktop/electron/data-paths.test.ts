@@ -24,7 +24,7 @@ test('default data roots append the suffix literally on each platform', (): void
     const home: string = platform === 'win32' ? 'C:\\Users\\test' : '/home/test'
     const local: string = paths.join(home, 'AppData', 'Local')
     const userData: string = paths.join(home, 'app-data', 'Hermes')
-    const base: string = platform === 'win32' ? paths.join(local, 'hermes') : paths.join(home, '.hermes')
+    const base: string = platform === 'win32' ? paths.join(local, 'liaq') : paths.join(home, '.liaq')
 
     for (const suffix of ['', '-asdfasdf', 'magic-test', ' spaced ']) {
       const env: NodeJS.ProcessEnv = { LOCALAPPDATA: local, HERMES_DATA_DIR_SUFFIX: suffix }
@@ -32,7 +32,7 @@ test('default data roots append the suffix literally on each platform', (): void
       assert.equal(platformDefaultHermesHome(home, env, platform), base + suffix)
       assert.equal(resolveDesktopUserData(userData, env), userData + suffix)
       assert.equal(
-        resolveDesktopHermesHome({ home, env, platform, directoryExists: (): boolean => false }),
+        resolveDesktopHermesHome({ home, env, platform }),
         base + suffix
       )
     }
@@ -55,14 +55,13 @@ test('explicit homes and userData retain precedence, and suffixed Windows homes 
 
   const windowsHome: string = 'C:\\Users\\test'
   const windowsEnv: NodeJS.ProcessEnv = { HERMES_DATA_DIR_SUFFIX: 'magic-test' }
-  const expected: string = path.win32.join(windowsHome, 'AppData', 'Local', 'hermesmagic-test')
+  const expected: string = path.win32.join(windowsHome, 'AppData', 'Local', 'liaqmagic-test')
 
   assert.equal(
     resolveDesktopHermesHome({
       home: windowsHome,
       env: windowsEnv,
-      platform: 'win32',
-      directoryExists: (): boolean => true
+      platform: 'win32'
     }),
     expected
   )
