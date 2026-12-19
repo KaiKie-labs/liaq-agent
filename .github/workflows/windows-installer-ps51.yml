@@ -1,0 +1,79 @@
+name: Windows PowerShell 5.1 installer validation
+
+# Validates scripts/install.ps1 under real Windows PowerShell 5.1
+# (the `powershell` shell on windows-latest), not merely under PowerShell 7.
+#
+# The -ProtocolVersion and -Manifest entry points parse the entire script --
+# both the Hermes and the Liaq product branches -- and exit 0 without
+# downloading, extracting, or writing anything, so they are safe, network-free
+# parse proofs. A PowerShell 7-only construct (ternary `?:`, null-conditional
+# `?.`, `using namespace`, a `$(if ...)` subexpression) would fail to parse
+# here and turn this job red.
+#
+# Deliberately lightweight: it costs a Windows runner only when the installer
+# script or this workflow changes. The heavier install/update E2E lives in
+# windows-install-update-e2e.yml and windows-venv-e2e.yml.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/install.ps1'
+      - '.github/workflows/windows-installer-ps51.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/install.ps1'
+      - '.github/workflows/windows-installer-ps51.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ps51-parse:
+    name: install.ps1 parses under Windows PowerShell 5.1
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+
+      - name: Report the PowerShell edition and version
+        shell: powershell
+        run: |
+          Write-Host "Edition : $($PSVersionTable.PSEdition)"
+          Write-Host "Version : $($PSVersionTable.PSVersion)"
+          if ($PSVersionTable.PSEdition -ne 'Desktop') {
+            Write-Error "expected Windows PowerShell 5.1 (Desktop edition)"
+            exit 1
+          }
+
+      - name: Parse installer under Windows PowerShell 5.1 (-ProtocolVersion)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & ./scripts/install.ps1 -ProtocolVersion | Out-Null
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Write-Host "install.ps1 -ProtocolVersion parsed and ran under PowerShell $($PSVersionTable.PSVersion)"
+
+      - name: Parse installer under Windows PowerShell 5.1 (-Manifest)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $manifest = & ./scripts/install.ps1 -Manifest | ConvertFrom-Json
+          if ($manifest.protocol_version -ne 1) { exit 1 }
+          $stages = @($manifest.stages | ForEach-Object { $_.name })
+          @('prerequisites', 'repository', 'venv', 'python-deps', 'config', 'products', 'setup', 'gateway', 'complete') |
+            ForEach-Object {
+              if ($_ -notin $stages) {
+                Write-Error "manifest is missing stage $_"
+                exit 2
+              }
+            }
+          Write-Host "install.ps1 -Manifest parsed under PowerShell $($PSVersionTable.PSVersion): $($stages -join ', ')"
+
+      - name: Static PS 5.1 pattern guard (pytest)
+        shell: bash
+        run: |
+          python -m pytest tests/hermes_cli/test_liaq_installer.py::TestPowerShell51Compatibility -v

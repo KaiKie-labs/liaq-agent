@@ -12,6 +12,7 @@ from hermes_cli.cli_output import (
     print_error as _print_error, print_info as _print_info, print_success as _print_success,
     print_warning as _print_warning)
 from hermes_cli.config import get_env_value
+from hermes_cli.product_identity import cli_cmd
 from hermes_cli.tools_config_cua import _cua_driver_install_ready, install_cua_driver
 from speech.transcription.settings import DEFAULT_LOCAL_MODEL, STT_MODEL_CATALOG
 
@@ -32,10 +33,10 @@ def _ensure_browser_use_cli() -> None:
     from tools.browser_use_cli import _find_cli
 
     if _find_cli() is not None:
-        _print_success("    browser_exec ready (browser-harness, bundled with Hermes)")
+        _print_success(f"    browser_exec ready (browser-harness, bundled with {cli_cmd()})")
     else:
-        _print_warning("    browser-harness is missing from Hermes's Python environment")
-        _print_info("    Re-sync it with: hermes update")
+        _print_warning(f"    browser-harness is missing from {cli_cmd()}'s Python environment")
+        _print_info(f"    Re-sync it with: {cli_cmd()} update")
 
 
 def _post_setup_lightpanda() -> None:
@@ -50,7 +51,7 @@ def _post_setup_lightpanda() -> None:
         _print_warning("    lightpanda binary not found on PATH, ~/.lightpanda or ~/.local/bin")
         _print_info(f"    {LIGHTPANDA_INSTALL_HINT}")
         if os.name == "nt":
-            _print_info("    Lightpanda has no native Windows build; run Hermes under WSL2.")
+            _print_info(f"    Lightpanda has no native Windows build; run {cli_cmd()} under WSL2.")
 
 
 def _post_setup_chromium() -> None:
@@ -121,9 +122,9 @@ def _post_setup_python(spec: dict) -> None:
         pm.sync_venv([spec["extra"]], explicit=True)
     except (pm.InstallError, OSError, ValueError) as exc:
         _print_warning(f"    {label} install failed: {exc}")
-        _info_lines("Retry with: hermes tools")
+        _info_lines(f"Retry with: {cli_cmd()} tools")
         return
-    _print_success(f"    {label} dependencies ready. Restart Hermes to use them.")
+    _print_success(f"    {label} dependencies ready. Restart {cli_cmd()} to use them.")
     _info_lines(*spec["on_install"], *spec["always"])
 
 
@@ -151,32 +152,32 @@ def _post_setup_xai_grok() -> None:
         from hermes_cli.config import save_env_value
     except Exception as exc:
         _print_warning(f"    Could not load setup helpers: {exc}")
-        _info_lines("Run later: hermes auth add xai-oauth   (or set XAI_API_KEY)")
+        _info_lines(f"Run later: {cli_cmd()} auth add xai-oauth   (or set XAI_API_KEY)")
         return
 
     if is_noninteractive():
         # Dashboard/Desktop spawn post-setup hooks with stdin=DEVNULL: nobody can answer an
         # interactive prompt here, and Desktop drives xai-oauth via its in-app device-code flow.
-        _info_lines("No terminal to sign in from. Run: hermes auth add xai-oauth   (or set XAI_API_KEY)")
+        _info_lines(f"No terminal to sign in from. Run: {cli_cmd()} auth add xai-oauth   (or set XAI_API_KEY)")
         return
 
     idx = prompt_choice(
         "    How do you want xAI to authenticate?", default=0,
         choices=["Sign in with xAI Grok OAuth (SuperGrok / Premium+) — browser login",
                  "Paste an xAI API key (console.x.ai)",
-                 "Skip — configure later via `hermes auth add xai-oauth`"])
+                 f"Skip — configure later via `{cli_cmd()} auth add xai-oauth`"])
     if idx == 0:
         if _run_xai_oauth_login_from_setup():
             _print_success("    Logged in — xAI will use these OAuth credentials")
         else:
-            _print_warning("    xAI Grok OAuth login did not complete. Run later: hermes auth add xai-oauth")
+            _print_warning(f"    xAI Grok OAuth login did not complete. Run later: {cli_cmd()} auth add xai-oauth")
     elif idx == 1:
         api_key = _setup_prompt("    xAI API key", password=True)
         if api_key:
             save_env_value("XAI_API_KEY", api_key)
             _print_success("    XAI_API_KEY saved")
         else:
-            _print_warning("    No API key provided. Run later: hermes auth add xai-oauth")
+            _print_warning(f"    No API key provided. Run later: {cli_cmd()} auth add xai-oauth")
     else:
         _print_info("    xAI will remain inactive until credentials are configured.")
 
@@ -192,15 +193,15 @@ def _post_setup_xai_oauth() -> None:
         from hermes_cli.setup_tts import _run_xai_oauth_login_from_setup
     except Exception as exc:  # health: allow BLE001 -- optional interactive setup helper import boundary
         _print_warning(f"    Could not load setup helpers: {exc}")
-        _info_lines("Run later: hermes auth add xai-oauth")
+        _info_lines(f"Run later: {cli_cmd()} auth add xai-oauth")
         return
     if is_noninteractive():
-        _info_lines("No terminal to sign in from. Run: hermes auth add xai-oauth")
+        _info_lines(f"No terminal to sign in from. Run: {cli_cmd()} auth add xai-oauth")
         return
     if _run_xai_oauth_login_from_setup():
         _print_success("    Logged in — xAI Grok OAuth credentials saved")
     else:
-        _print_warning("    xAI Grok OAuth login did not complete. Run later: hermes auth add xai-oauth")
+            _print_warning(f"    xAI Grok OAuth login did not complete. Run later: {cli_cmd()} auth add xai-oauth")
 
 def _codex_credentials_present() -> bool:
     """Cheap offline check for Codex/ChatGPT OAuth credentials (auth store + pool only)."""

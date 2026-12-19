@@ -21,13 +21,10 @@ from pathlib import Path
 # Mark this process as a 'liaq' invocation for any downstream checks
 os.environ["_LIAQ_COMMAND"] = "1"
 
-# Apply liaq home precedence: LIAQ_HOME > product default.
-# The Liaq installer uses a product-specific home (%LOCALAPPDATA%\liaq on
-# Windows, ~/.liaq on POSIX). Always ensure HERMES_HOME points there so the
-# launcher and PM find the committed dependency environment under the right
-# home. The launcher may have pre-set HERMES_HOME to the Hermes default
-# (%LOCALAPPDATA%\hermes / ~/.hermes); override it so Liaq does not resolve
-# Hermes state instead of its own. LIAQ_HOME overrides when set.
+# Apply liaq home precedence: LIAQ_HOME > product default (~/.liaq).
+# Liaq always uses its own home unless LIAQ_HOME is explicitly set, so a
+# pre-existing HERMES_HOME (from a Hermes install) never silently redirects
+# Liaq into a Hermes configuration directory. The two products stay isolated.
 liaq_home = os.environ.get("LIAQ_HOME", "").strip()
 if liaq_home:
     os.environ["HERMES_HOME"] = liaq_home
@@ -35,10 +32,8 @@ elif "LOCALAPPDATA" in os.environ:
     # Windows: match the installer's %LOCALAPPDATA%\liaq default home.
     local_appdata = os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))
     os.environ["HERMES_HOME"] = os.path.join(local_appdata, "liaq")
-elif not os.environ.get("HERMES_HOME", "").strip():
+else:
     os.environ["HERMES_HOME"] = str(Path.home() / ".liaq")
-# On POSIX, an existing HERMES_HOME is preserved for compatibility with shared
-# Hermes/Liaq homes; on Windows the Liaq home always wins.
 
 # Handle liaq-specific subcommands before delegating
 if len(sys.argv) > 1 and sys.argv[1] == "doctor":

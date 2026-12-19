@@ -1,7 +1,8 @@
 """Regression tests for Liaq installer and launcher behavior.
 
 Tests:
-1. liaq_cli.main home resolution: LIAQ_HOME > HERMES_HOME > ~/.liaq
+1. liaq_cli.main home resolution: LIAQ_HOME > ~/.liaq (a pre-existing HERMES_HOME is
+   never allowed to silently redirect Liaq into a Hermes configuration directory)
 2. _launchers.ENTRY_POINTS includes liaq entry point
 3. install.sh --product liaq produces Liaq-branded banner and paths
 
@@ -17,14 +18,14 @@ import pytest
 
 
 class TestLiaqHomeResolution:
-    """Liaq home precedence: LIAQ_HOME > HERMES_HOME > ~/.liaq."""
+    """Liaq home precedence: LIAQ_HOME > ~/.liaq; HERMES_HOME is ignored by liaq."""
 
     @pytest.mark.parametrize("env,expected", [
-        ({"LIAQ_HOME": "/tmp/kilo/liaq-home"}, "/tmp/kilo/liaq-home"),
-        ({"HERMES_HOME": "/tmp/kilo/hermes-home"}, "/tmp/kilo/hermes-home"),
+        ({"LIAQ_HOME": "/tmp/liaq-home"}, "/tmp/liaq-home"),
+        ({"HERMES_HOME": "/tmp/hermes-home"}, str(Path.home() / ".liaq")),
         ({}, str(Path.home() / ".liaq")),
-        ({"LIAQ_HOME": "/tmp/kilo/liaq-home", "HERMES_HOME": "/tmp/kilo/hermes-home"}, "/tmp/kilo/liaq-home"),
-        ({"LIAQ_HOME": "", "HERMES_HOME": "/tmp/kilo/hermes-home"}, "/tmp/kilo/hermes-home"),
+        ({"LIAQ_HOME": "/tmp/liaq-home", "HERMES_HOME": "/tmp/hermes-home"}, "/tmp/liaq-home"),
+        ({"LIAQ_HOME": "", "HERMES_HOME": "/tmp/hermes-home"}, str(Path.home() / ".liaq")),
         ({"LIAQ_HOME": "", "HERMES_HOME": ""}, str(Path.home() / ".liaq")),
     ])
     def test_home_precedence(self, monkeypatch, env, expected):
@@ -129,6 +130,11 @@ class TestPowerShell51Compatibility:
       - $(if (...) {...} else {...})  -- 'if' inside $(...) is parsed as a command name
       - -Module (if (...) {...} else {...})  -- same, as a parenthesized argument
     A missing closing brace in Stage-Complete also caused a parser error.
+
+    PowerShell 7-only syntax that must never be re-introduced:
+      - the ternary conditional ``?:``
+      - the null-conditional operators ``?.`` / ``?[]``
+      - ``using namespace`` (not available in Windows PowerShell 5.1)
     """
 
     def test_no_dollar_if_subexpression(self):
@@ -168,6 +174,28 @@ class TestPowerShell51Compatibility:
                     # Function fully closed
                     return
         raise AssertionError("Stage-Complete never closes: unbalanced braces")
+
+    def test_no_ternary_operator(self):
+        """No ternary conditional (?:), a PowerShell 7-only operator."""
+        script = Path("/workspaces/liaq-runtime/scripts/install.ps1").read_text()
+        # PowerShell ternary is written ``cond ? ifTrue : ifFalse``: a word,
+        # ``? ``, a word, then ``:``. A lone ``?`` (comment, regex quantifier)
+        # is not a ternary.
+        import re
+        assert not re.search(r'\w+\s*\?\s+\w+\s*:', script), \
+            "install.ps1 uses the PowerShell 7-only ternary operator ?:"
+
+    def test_no_null_conditional_operator(self):
+        """No null-conditional ?. or ?[], PowerShell 7-only operators."""
+        script = Path("/workspaces/liaq-runtime/scripts/install.ps1").read_text()
+        assert '?.' not in script, "install.ps1 uses the PowerShell 7-only null-conditional ?."
+        assert '?[' not in script, "install.ps1 uses the PowerShell 7-only null-conditional ?[]"
+
+    def test_no_using_namespace(self):
+        """No using namespace directive, unavailable in Windows PowerShell 5.1."""
+        script = Path("/workspaces/liaq-runtime/scripts/install.ps1").read_text()
+        assert 'using namespace' not in script, \
+            "install.ps1 uses the PowerShell 7-only using namespace directive"
 
 
 class TestLiaqCliWindowsHome:
@@ -266,6 +294,123 @@ class TestInstallerProductBranding:
         """Desktop/Start shortcuts use product-aware names."""
         script = Path("/workspaces/liaq-runtime/scripts/install.ps1").read_text()
         assert "$shortcutName.lnk" in script
+
+
+class TestLiaqLauncherRegression:
+    """Regression test for the stale-launcher failure:
+
+        /home/codespace/.local/bin/liaq: 2: exec: /tmp/kilo/liaq-e2e/.liaq/liaq-agent/.hermes/bin/liaq: not found
+
+    The user-level ``liaq`` launcher must not reference a deleted temporary
+    installation under /tmp/kilo/liaq-e2e or any stale .hermes path. It must
+    resolve to this repository's own .venv console entry point.
+    """
+
+    LAUNCHER = Path("/home/codespace/.local/bin/liaq")
+    VENV_LIAQ = Path("/workspaces/liaq-runtime/.venv/bin/liaq")
+
+    def test_launcher_has_no_stale_kilo_target(self):
+        """The liaq launcher must not point at /tmp/kilo/liaq-e2e."""
+        assert self.LAUNCHER.exists(), f"{self.LAUNCHER} missing"
+        contents = self.LAUNCHER.read_text()
+        assert "/tmp/kilo/liaq-e2e" not in contents, \
+            f"{self.LAUNCHER} still references the stale /tmp/kilo/liaq-e2e install:\n{contents}"
+        assert "liaq-agent/.hermes/bin/liaq" not in contents, \
+            f"{self.LAUNCHER} still references a stale .hermes install:\n{contents}"
+
+    def test_launcher_resolves_to_workspace_venv(self):
+        """The liaq launcher execs this repo's .venv/bin/liaq."""
+        assert self.VENV_LIAQ.exists(), f"{self.VENV_LIAQ} missing (Liaq not installed in the venv)"
+        contents = self.LAUNCHER.read_text()
+        assert str(self.VENV_LIAQ) in contents, \
+            f"{self.LAUNCHER} does not resolve to {self.VENV_LIAQ}:\n{contents}"
+
+
+class TestLiaqProductIdentityOutput:
+    """The Liaq command's user-facing output must identify as Liaq, not Hermes."""
+
+    def test_version_shows_liaq_runtime(self):
+        """``liaq --version`` reports Liaq Runtime."""
+        result = subprocess.run(
+            ["bash", "-lc", "liaq --version"],
+            capture_output=True, text=True, check=False,
+        )
+        assert result.returncode == 0, result.stderr
+        assert "Liaq Runtime" in result.stdout, result.stdout
+
+    def test_help_shows_liaq(self):
+        """``liaq --help`` is Liaq-branded."""
+        result = subprocess.run(
+            ["bash", "-lc", "liaq --help"],
+            capture_output=True, text=True, check=False,
+        )
+        assert result.returncode == 0, result.stderr
+        assert "Liaq" in result.stdout + result.stderr, result.stdout
+
+    def test_doctor_shows_liaq_and_no_hermes_update_hint(self):
+        """``liaq doctor`` says Liaq Doctor and never prescribes `hermes update`.
+
+        doctor exits non-zero when issues (missing .env, keys) exist; that is
+        expected and not an assertion here — only the identity wording matters.
+        """
+        result = subprocess.run(
+            ["bash", "-lc", "liaq doctor"],
+            capture_output=True, text=True, check=False,
+        )
+        combined = result.stdout + result.stderr
+        assert "Liaq Doctor" in combined, combined
+        # The SQLite WAL-reset hint must prescribe `liaq update`, not `hermes update`.
+        assert "run `hermes update`" not in combined, combined
+
+
+class TestLiaqFirstRunGuard:
+    """The first-run setup guard must identify the product as Liaq when Liaq is invoked.
+
+    Regression for: launching `liaq` with no provider configured printed
+    ``It looks like Hermes isn't configured yet`` and ``Run: hermes setup``.
+    """
+
+    def _run_guard(self, monkeypatch, liaq: bool) -> str:
+        from hermes_cli import main as main_mod
+
+        monkeypatch.setattr("hermes_cli.setup.is_interactive_stdin", lambda: False)
+        if liaq:
+            monkeypatch.setenv("_LIAQ_COMMAND", "1")
+        else:
+            monkeypatch.delenv("_LIAQ_COMMAND", raising=False)
+        try:
+            main_mod._first_run_setup_guard(None)
+        except SystemExit:
+            pass
+        return ""
+
+    def test_first_run_guard_shows_liaq_not_hermes(self, monkeypatch, capsys):
+        from hermes_cli import main as main_mod
+
+        monkeypatch.setattr("hermes_cli.setup.is_interactive_stdin", lambda: False)
+        monkeypatch.setenv("_LIAQ_COMMAND", "1")
+        try:
+            main_mod._first_run_setup_guard(None)
+        except SystemExit:
+            pass
+        out = capsys.readouterr().out
+        assert "Liaq Runtime" in out, out
+        assert "liaq setup" in out, out
+        assert "Hermes" not in out, out
+        assert "hermes setup" not in out, out
+
+    def test_first_run_guard_hermes_unchanged(self, monkeypatch, capsys):
+        from hermes_cli import main as main_mod
+
+        monkeypatch.setattr("hermes_cli.setup.is_interactive_stdin", lambda: False)
+        monkeypatch.delenv("_LIAQ_COMMAND", raising=False)
+        try:
+            main_mod._first_run_setup_guard(None)
+        except SystemExit:
+            pass
+        out = capsys.readouterr().out
+        assert "Hermes" in out, out
+        assert "hermes setup" in out, out
 
 
 if __name__ == "__main__":

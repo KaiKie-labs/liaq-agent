@@ -15,6 +15,7 @@ from contextlib import suppress
 from pathlib import Path
 
 from hermes_cli.steward import UPDATE_MECHANISMS
+from hermes_cli.product_identity import cli_cmd
 
 
 def _project_root() -> Path:
@@ -382,8 +383,8 @@ def unbootable_launch_exit_code(project_root: Path) -> int:
         return 1
     import sys
 
-    print("hermes: stopping this service until the update is finished: run `hermes update` "
-          "(or `hermes pm repair`) from a shell, then start it again", file=sys.stderr, flush=True)
+    print(f"{cli_cmd()}: stopping this service until the update is finished: run `{cli_cmd()} update` "
+          f"(or `{cli_cmd()} pm repair`) from a shell, then start it again", file=sys.stderr, flush=True)
     return fatal_exit_code
 
 
@@ -492,16 +493,16 @@ def _may_retry_completion(root: Path, command: list[str], *, current: bool) -> b
         # does more harm than good (#122206: "every launch burns ~4 minutes").
         # Leave the marker for an explicit `hermes update`; say so once.
         print(
-            f"hermes: a source update could not be finished automatically "
-            f"({attempts} attempts); run `hermes update` from a shell to finish it",
+            f"{cli_cmd()}: a source update could not be finished automatically "
+            f"({attempts} attempts); run `{cli_cmd()} update` from a shell to finish it",
             file=sys.stderr, flush=True,
         )
     elif not may_retry and not current:
         # Inside the backoff window a finished-dependencies tail waits silently (the record's age
         # tracks the wait); stale dependencies are worth one line in front of the user.
         print(
-            f"hermes: running with the previous dependencies after {attempts} failed syncs; "
-            f"next automatic retry in {max(1, backoff // 60)} min, or run `hermes update` to finish it",
+            f"{cli_cmd()}: running with the previous dependencies after {attempts} failed syncs; "
+            f"next automatic retry in {max(1, backoff // 60)} min, or run `{cli_cmd()} update` to finish it",
             file=sys.stderr, flush=True,
         )
     return may_retry
@@ -520,8 +521,8 @@ def _relaunch_target(root: Path, python: Path, *, same: bool) -> Path | None:
     import pm
 
     if same and getattr(sys, "_hermes_relaunched", False) and not pm.venv_is_current(project_root=root):
-        print("hermes: relaunching did not leave this install current; running with the "
-              "dependencies it has — run `hermes update` to finish it", file=sys.stderr, flush=True)
+        print(f"{cli_cmd()}: relaunching did not leave this install current; running with the "
+              f"dependencies it has — run `{cli_cmd()} update` to finish it", file=sys.stderr, flush=True)
         return None
     return python
 

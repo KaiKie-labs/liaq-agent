@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from typing import Callable, Sequence, Tuple
 
+from hermes_cli.product_identity import cli_cmd
+
 # httpx class names and stdlib bases that mean "the request never got a usable answer".
 _NETWORK_ERROR_TYPES = frozenset({
     "ConnectError", "ConnectTimeout", "ReadTimeout", "PoolTimeout", "WriteTimeout", "TimeoutException",
@@ -67,12 +69,15 @@ def is_cancelled(exc: BaseException) -> bool:
         isinstance(exc, SystemExit) and exc.code in (130, None, 0))
 
 
-def device_flow_error(code: str, description: str, *, retry_command: str = "hermes portal") -> SignInCopyError:
+def device_flow_error(code: str, description: str, *, retry_command: str | None = None) -> SignInCopyError:
     """Exception for an OAuth device-flow error code whose text is already user-facing.
 
     Unknown codes keep the server's description as the lead (it is the only information available)
-    but still name the retry command.
+    but still name the retry command. The retry command defaults to the active product's portal
+    command (``liaq portal`` or ``hermes portal``).
     """
+    if retry_command is None:
+        retry_command = f"{cli_cmd()} portal"
     lead = DEVICE_FLOW_ERROR_COPY.get(code, "").format(retry=retry_command)
     if not lead:
         lead = (f"Sign-in did not complete: {description or 'the server rejected the request'}. "
@@ -94,12 +99,14 @@ def _classify(exc: BaseException, rules: Sequence[_Rule], other: str) -> str:
 
 
 def sign_in_failure_lines(
-    exc: BaseException, *, service_host: str = "portal.nousresearch.com", retry_command: str = "hermes portal",
+    exc: BaseException, *, service_host: str = "portal.nousresearch.com", retry_command: str | None = None,
 ) -> list:
     """Lines to print when a device-code / browser sign-in fails for any non-timeout reason."""
     from hermes_cli.observability.shared_metrics_setup import note_sign_in_failure
 
     note_sign_in_failure(exc)
+    if retry_command is None:
+        retry_command = f"{cli_cmd()} portal"
     if isinstance(exc, SignInCopyError):
         return str(exc).splitlines()
     rules: Sequence[_Rule] = (
@@ -117,9 +124,11 @@ def sign_in_failure_lines(
     return lines
 
 
-def provider_setup_failure_lines(exc: BaseException, *, retry_command: str = "hermes model") -> list:
+def provider_setup_failure_lines(exc: BaseException, *, retry_command: str | None = None) -> list:
     """Lines to print when the setup wizard's provider step fails: reason, that nothing was saved,
     and how to retry."""
+    if retry_command is None:
+        retry_command = f"{cli_cmd()} model"
     nothing_saved = (
         "Your provider settings were not changed. Continue the wizard now and run "
         f"`{retry_command}` afterwards to try again.")
@@ -153,7 +162,7 @@ def unknown_provider_hint(provider_name: str) -> str:
         issues = validate_config_structure()
         if not issues:
             return ""
-        lines = ["Config issue detected — run 'hermes doctor' for full diagnostics:"]
+        lines = [f"Config issue detected — run '{cli_cmd()} doctor' for full diagnostics:"]
         for ci in issues:
             lines.append(f"  [{'ERROR' if ci.severity == 'error' else 'WARNING'}] {ci.message}")
             if ci.hint and ci.hint.splitlines()[0]:

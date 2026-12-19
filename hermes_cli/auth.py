@@ -89,6 +89,7 @@ from hermes_cli.auth_codex import (
     refresh_codex_oauth_pure, resolve_codex_catalog_credentials, resolve_codex_runtime_credentials)
 from hermes_cli.auth_openrouter import _openrouter_pkce_login, get_openrouter_auth_status
 from hermes_cli.guest_handoff import note_store_write
+from hermes_cli.product_identity import cli_cmd, product_name
 from hermes_cli.auth_qwen import (
     _qwen_access_token_is_expiring, _qwen_base_url, _qwen_cli_auth_path, _read_qwen_cli_tokens,
     _refresh_qwen_cli_tokens, _save_qwen_cli_tokens, get_qwen_auth_status,
@@ -2333,8 +2334,8 @@ def _reset_config_provider() -> Path:
 
 def login_command(args) -> None:
     """Deprecated: use 'hermes model' or 'hermes setup' instead."""
-    print("The 'hermes login' command has been removed.\nUse 'hermes auth' to manage credentials,\n"
-          "'hermes model' to select a provider, or 'hermes setup' for full setup.")
+    print(f"The '{cli_cmd()} login' command has been removed.\nUse '{cli_cmd()} auth' to manage credentials,\n"
+          f"'{cli_cmd()} model' to select a provider, or '{cli_cmd()} setup' for full setup.")
     raise SystemExit(0)
 
 
@@ -2385,4 +2386,4 @@ def logout_command(args) -> None:
     elif os.getenv("OPENROUTER_API_KEY"):
         print("Hermes will use OpenRouter for inference.")
     else:
-        print("Run `hermes model` or configure an API key to use Hermes.")
+        print(f"Run `{cli_cmd()} model` or configure an API key to use {product_name()}.")

@@ -15,6 +15,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Callable, Iterable, Literal, NoReturn, Sequence
 
+from hermes_cli.product_identity import cli_cmd
 from utils.text import strip_ansi as _strip_ansi
 
 
@@ -834,16 +835,16 @@ _BUILTIN_COMMANDS = (
     (("cron", "list"), "cron list [--all]", "List scheduled jobs.", _cron_list, ""),
     (("cron", "status"), "cron status", "Show cron scheduler status.", _cron_status, ""),
     (("profile",), "profile", "Show active profile status.", _profile_status, ""),
-    (("config", "set"), "config set <key> <value>", "Set a configuration value.", _config_set,
-     "Update Hermes configuration?"),
+     (("config", "set"), "config set <key> <value>", "Set a configuration value.", _config_set,
+      f"Update {cli_cmd()} configuration?"),
     (("cron", "pause"), "cron pause <job>", "Pause a scheduled job.", _cron_pause,
      "Pause this cron job?"),
     (("cron", "resume"), "cron resume <job>", "Resume a paused cron job.", _cron_resume,
      "Resume this cron job?"),
     (("cron", "run"), "cron run <job>", "Run a job on the next scheduler tick.", _cron_run,
      "Trigger this cron job?"),
-    (("config", "migrate"), "config migrate", "Update config with new options.", _config_migrate,
-     "Update Hermes configuration with missing defaults?"),
+     (("config", "migrate"), "config migrate", "Update config with new options.", _config_migrate,
+      f"Update {cli_cmd()} configuration with missing defaults?"),
     (("sessions", "export"), "sessions export <output> [--source SOURCE] [--session-id ID]",
      "Export sessions to JSONL.", _sessions_export, "Export session data?"),
     (("sessions", "rename"), "sessions rename <session> <title>", "Rename a session.",

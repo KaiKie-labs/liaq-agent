@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 300" width="1000" height="300" fill="none">
+  <defs>
+    <linearGradient id="liaqGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#86B9FF"/>
+      <stop offset="100%" stop-color="#3F8EF3"/>
+    </linearGradient>
+  </defs>
+  <!-- Liaq mark: hidden "L" in negative space (Concept 1: "The Notch"), scaled.
+       Arctic Blue gradient matches the CLI banner logo (#86B9FF). Transparent background. -->
+  <path d="M0,0h240v240h-96v-96h-96v-96H0z" fill="url(#liaqGradient)" transform="translate(80,30)"/>
+  <text x="370" y="168" text-anchor="start" font-family="system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif" font-size="84" font-weight="800" fill="#86B9FF" letter-spacing="6">Liaq</text>
+  <text x="370" y="224" text-anchor="start" font-family="system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif" font-size="22" font-weight="400" fill="#6B7280" letter-spacing="0.4">AI assistant with tool-calling, memory, and skills</text>
+</svg>

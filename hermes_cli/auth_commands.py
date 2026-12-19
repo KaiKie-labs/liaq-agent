@@ -26,6 +26,7 @@ from hermes_cli.auth import PROVIDER_REGISTRY
 from hermes_cli.auth_error_copy import SignInCopyError, sign_in_failure_lines
 from hermes_cli.auth_plugin_providers import (
     canonical_registry_rows, dispatch_plugin_auth, is_refreshable_oauth_provider, plugin_missing_auth_handler_error)
+from hermes_cli.product_identity import cli_cmd
 from hermes_constants import OPENROUTER_BASE_URL
 from hermes_cli.secret_prompt import masked_secret_prompt
 
@@ -443,7 +444,7 @@ def _add_nous_oauth_credential(args, provider: str) -> PooledCredential:
     except (SignInCopyError, OSError, httpx.HTTPError) as exc:
         # The device flow also ends in a code that ran out (DeviceCodeExpired, an OSError), one the
         # portal refused (SignInCopyError) or an unreachable portal: the copy `hermes model` prints.
-        raise SystemExit("\n".join(sign_in_failure_lines(exc, retry_command="hermes auth add nous"))) from exc
+        raise SystemExit("\n".join(sign_in_failure_lines(exc, retry_command=f"{cli_cmd()} auth add nous"))) from exc
     return _persist(creds, "Saved")
 
 

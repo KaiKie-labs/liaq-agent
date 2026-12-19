@@ -94,19 +94,21 @@ class TestLiaqHomeResolution:
         assert home == liaq_env["hermes_home"]
 
     def test_liaq_hermes_home_only(self, liaq_env, monkeypatch):
-        """liaq with HERMES_HOME set (but no LIAQ_HOME) uses HERMES_HOME."""
-        # Simulate liaq_cli.main logic: when _LIAQ_COMMAND set and no LIAQ_HOME, HERMES_HOME is preserved
+        """liaq with HERMES_HOME set (but no LIAQ_HOME) still uses its own ~/.liaq default:
+        a pre-existing HERMES_HOME must not silently redirect Liaq into a Hermes home."""
         monkeypatch.setenv("HERMES_HOME", str(liaq_env["hermes_home"]))
         monkeypatch.delenv("LIAQ_HOME", raising=False)
         monkeypatch.setenv("_LIAQ_COMMAND", "1")
-        # liaq_cli.main does: if "LIAQ_HOME" in os.environ: os.environ["HERMES_HOME"] = os.environ["LIAQ_HOME"]
-        # Since LIAQ_HOME not in environ, HERMES_HOME is unchanged
-        
+        import importlib
+        import liaq_cli.main
+        importlib.reload(liaq_cli.main)
+
         from hermes_constants import get_hermes_home
         hc = _reload_hermes_constants()
-        
+
         home = hc.get_hermes_home()
-        assert home == liaq_env["hermes_home"]
+        assert home == liaq_env["tmp_path"] / ".liaq"
+        assert home != liaq_env["hermes_home"]
 
     def test_hermes_liaq_home_only(self, liaq_env, monkeypatch):
         """hermes with only LIAQ_HOME set ignores LIAQ_HOME and uses platform default."""
@@ -174,10 +176,14 @@ class TestLiaqEntryPointLogic:
 
     def test_liaq_module_imports_and_sets_marker(self, monkeypatch):
         """Verify liaq_cli module can be imported and sets _LIAQ_COMMAND."""
+        import importlib
+
         monkeypatch.delenv("_LIAQ_COMMAND", raising=False)
-        
-        # Import liaq_cli.main - it should set _LIAQ_COMMAND = "1"
+
+        # Import (or reload, if already cached by an earlier test) liaq_cli.main so its
+        # module-level code re-runs and sets _LIAQ_COMMAND = "1".
         import liaq_cli.main
+        importlib.reload(liaq_cli.main)
         assert os.environ.get("_LIAQ_COMMAND") == "1"
 
     def test_liaq_precedence_liaq_home_over_hermes_home(self, liaq_env, monkeypatch):
@@ -194,18 +200,19 @@ class TestLiaqEntryPointLogic:
         # After import, HERMES_HOME should be overwritten to LIAQ_HOME
         assert os.environ.get("HERMES_HOME") == str(liaq_env["liaq_home"])
 
-    def test_liaq_no_liaq_home_preserves_hermes_home(self, liaq_env, monkeypatch):
-        """Verify liaq preserves HERMES_HOME when LIAQ_HOME not set."""
+    def test_liaq_no_liaq_home_uses_liaq_default_not_hermes_home(self, liaq_env, monkeypatch):
+        """Verify liaq does NOT preserve HERMES_HOME when LIAQ_HOME is not set: it uses its
+        own ~/.liaq default so a pre-existing HERMES_HOME cannot redirect Liaq into Hermes."""
         monkeypatch.setenv("HERMES_HOME", str(liaq_env["hermes_home"]))
         monkeypatch.delenv("LIAQ_HOME", raising=False)
         monkeypatch.delenv("_LIAQ_COMMAND", raising=False)
-        
+
         import importlib
         import liaq_cli.main
         importlib.reload(liaq_cli.main)
-        
-        # HERMES_HOME should remain unchanged
-        assert os.environ.get("HERMES_HOME") == str(liaq_env["hermes_home"])
+
+        # HERMES_HOME is overridden to Liaq's own default (~/.liaq)
+        assert os.environ.get("HERMES_HOME") == str(liaq_env["tmp_path"] / ".liaq")
 
     def test_liaq_no_env_uses_liaq_default(self, liaq_env, monkeypatch):
         """Verify liaq sets HERMES_HOME to ~/.liaq when neither env var is set."""

@@ -114,7 +114,7 @@ def _quick_setup_nous_portal(config: dict) -> None:
 
     def _on_error(exc: Exception) -> None:
         from hermes_cli.auth_error_copy import provider_setup_failure_lines
-        lead, *rest = provider_setup_failure_lines(exc, retry_command="hermes model")
+        lead, *rest = provider_setup_failure_lines(exc, retry_command=f"{cli_cmd()} model")
         print_warning(lead)
         for line in rest:
             print_info(line)
