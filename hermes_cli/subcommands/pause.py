@@ -1,4 +1,4 @@
-"""``hermes pause`` / ``hermes resume`` — the global emergency stop.
+"""``{cli_cmd} pause`` / ``{cli_cmd} resume`` — the global emergency stop.
 
 ``pause`` writes the ESTOP sentinel at ``$HERMES_HOME/ESTOP``; cron, kanban and new gateway
 turns halt on their next check (in-flight work is never killed). Every local turn is a gateway
@@ -7,6 +7,8 @@ notice. ``resume`` removes it and operation resumes on the next tick — no rest
 """
 
 from __future__ import annotations
+
+from hermes_cli.product_identity import cli_cmd
 
 import argparse
 
@@ -55,6 +57,6 @@ def build_pause_parser(subparsers) -> None:
     pause_parser.set_defaults(func=cmd_pause)
 
     resume_parser = subparsers.add_parser(
-        "resume", help="Lift the emergency stop set by `hermes pause`",
+        "resume", help=f"Lift the emergency stop set by `{cli_cmd()} pause`",
         description="Remove the ESTOP sentinel; dispatch resumes on the next tick.")
     resume_parser.set_defaults(func=cmd_resume)

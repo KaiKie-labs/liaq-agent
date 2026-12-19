@@ -1,8 +1,10 @@
-"""``hermes webapp``: open the Desktop workspace in a browser, served by the gateway."""
+"""``{cli_cmd} webapp``: open the Desktop workspace in a browser, served by the gateway."""
 
 from __future__ import annotations
 
 from typing import Callable
+
+from hermes_cli.product_identity import cli_cmd, product_name
 
 
 def _cmd_webapp_register(args):
@@ -26,9 +28,9 @@ def build_webapp_parser(
 ) -> None:
     parser = subparsers.add_parser(
         "webapp",
-        help="Open the Hermes Desktop workspace in a browser",
+        help=f"Open the {product_name()} Desktop workspace in a browser",
         description=(
-            "Open the Hermes Desktop workspace in a browser. The gateway serves it when "
+            f"Open the {product_name()} Desktop workspace in a browser. The gateway serves it when "
             "webapp.enabled is true in config.yaml; this command turns that on when it is off, builds "
             "the bundle when needed, starts the gateway (restarting it once when it runs from before the "
             "change) and opens a one-use sign-in link."
@@ -47,7 +49,7 @@ def build_webapp_parser(
     action.add_argument("--build-only", action="store_true", help="Build the Webapp bundle and stop")
     action.add_argument("--status", action="store_true", help="Show whether the gateway is serving the Webapp")
     action.add_argument("--sign-out", action="store_true",
-                        help="Sign out every Webapp tab (each needs a new link from hermes webapp)")
+                        help=f"Sign out every Webapp tab (each needs a new link from {cli_cmd()} webapp)")
     parser.set_defaults(func=cmd_webapp)
 
     webapp_subparsers = parser.add_subparsers()

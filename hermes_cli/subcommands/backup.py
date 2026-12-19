@@ -1,9 +1,11 @@
-"""``hermes backup`` subcommand parser."""
+"""``{cli_cmd} backup`` subcommand parser."""
 
 from __future__ import annotations
 
 from argparse import ArgumentTypeError
 from typing import Callable
+
+from hermes_cli.product_identity import cli_cmd, product_name
 
 
 def _non_negative_keep(value: str) -> int:
@@ -16,8 +18,8 @@ def _non_negative_keep(value: str) -> int:
 def build_backup_parser(subparsers, *, cmd_backup: Callable) -> None:
     """Attach the ``backup`` subcommand to ``subparsers``."""
     backup_parser = subparsers.add_parser(
-        "backup", help="Back up Hermes home directory to a zip file",
-        description="Create a zip archive of your entire Hermes configuration, "
+        "backup", help=f"Back up {product_name()} home directory to a zip file",
+        description=f"Create a zip archive of your entire {product_name()} configuration, "
         "skills, sessions, and data (excludes the hermes-agent codebase). "
         "Use --quick for a fast snapshot of just critical state files.")
     backup_parser.add_argument(

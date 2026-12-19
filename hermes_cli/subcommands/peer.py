@@ -1,15 +1,20 @@
-"""``hermes peer`` — bot-to-bot DMs across machines/gateways.
+"""``{cli_cmd} peer`` — bot-to-bot DMs across machines/gateways.
 
-A *peer* is another Hermes gateway running the ``api_server`` platform; its stock
+A *peer* is another Liaq gateway running the ``api_server`` platform; its stock
 API is the transport (no new server surface). ``dm`` resolves the remote canonical
 "Bot Chat" session (creating it when missing) and runs ONE synchronous turn — the
-cross-machine twin of ``hermes -p <bot> chat --in ~ -c "Bot Chat"``. ``run``/``status``
+cross-machine twin of ``{cli_cmd} -p <bot> chat --in ~ -c "Bot Chat"``. ``run``/``status``
 /``stop`` do the same turn through the async Runs API. Peer labels/URLs live in
-config.yaml (``bot_peers``); the key lives in ``~/.hermes/.env`` as
+config.yaml (``bot_peers``); the key lives in ``{home}/.env`` as
 ``HERMES_PEER_<NAME>_KEY``. ``<peer>/<profile>`` targets the ``/p/<profile>/`` mirror.
 """
 
 from __future__ import annotations
+
+from hermes_cli.product_identity import cli_cmd, product_name
+from hermes_constants import display_hermes_home
+
+_home = display_hermes_home()
 
 import argparse
 import http.client
@@ -491,21 +496,22 @@ def cmd_peer(args) -> int:
 def build_peer_parser(subparsers) -> None:
     """Attach the ``peer`` subcommand to ``subparsers``."""
     parser = subparsers.add_parser(
-        "peer", help="Bot-to-bot DMs across machines (peer Hermes gateways)",
-        description="Register other Hermes gateways as peers and message their agents. "
-            "'hermes peer dm <peer>[/<agent>] \"...\"' delivers into the remote "
+        "peer", help=f"Bot-to-bot DMs across machines (peer {product_name()} gateways)",
+        description=f"Register other {product_name()} gateways as peers and message their agents. "
+            f"'{cli_cmd()} peer dm <peer>[/<agent>] \"...\"' delivers into the remote "
             "agent's canonical Bot Chat over the peer's API server and prints "
-            "the reply — the cross-machine twin of 'hermes -p <bot> chat'. "
+            "the reply — the cross-machine twin of "
+            f"'{cli_cmd()} -p <bot> chat'. "
             "The peer must run the api_server platform; its API_SERVER_KEY is "
             "stored locally as a credential in ~/.hermes/.env.",
         epilog=(
             "Examples:\n"
-            "  hermes peer add spark --url http://spark.lan:8377 --key <API_SERVER_KEY>\n"
-            "  hermes peer list\n"
-            '  hermes peer dm spark "Message from 🤖 dixie (@dixie): disk status?"\n'
-            '  hermes peer dm spark/researcher "..."   # named profile on a multiplexed peer\n'
-            "  hermes peer run spark --idempotency-key ticket-123 < long-task.txt\n"
-            "  hermes peer status spark run_abc123\n"
+            f"  {cli_cmd()} peer add spark --url http://spark.lan:8377 --key <API_SERVER_KEY>\n"
+            f"  {cli_cmd()} peer list\n"
+            f'  {cli_cmd()} peer dm spark "Message from 🤖 dixie (@dixie): disk status?"\n'
+            f'  {cli_cmd()} peer dm spark/researcher "..."   # named profile on a multiplexed peer\n'
+            f"  {cli_cmd()} peer run spark --idempotency-key ticket-123 < long-task.txt\n"
+            f"  {cli_cmd()} peer status spark run_abc123\n"
             "  hermes peer stop spark run_abc123\n"
             "  hermes peer remove spark\n"
             "\n"

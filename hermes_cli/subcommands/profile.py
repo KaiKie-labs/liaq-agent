@@ -1,14 +1,16 @@
-"""``hermes profile`` subcommand parser."""
+"""``{cli_cmd} profile`` subcommand parser."""
 
 from __future__ import annotations
 
 from typing import Callable
 
+from hermes_cli.product_identity import cli_cmd, product_name
+
 
 def build_profile_parser(subparsers, *, cmd_profile: Callable) -> None:
     """Attach the ``profile`` subcommand to ``subparsers``."""
     profile_parser = subparsers.add_parser(
-        "profile", help="Manage profiles — multiple isolated Hermes instances")
+        "profile", help=f"Manage profiles — multiple isolated {product_name()} instances")
     profile_subparsers = profile_parser.add_subparsers(dest="profile_action")
 
     profile_subparsers.add_parser("list", help="List all profiles")

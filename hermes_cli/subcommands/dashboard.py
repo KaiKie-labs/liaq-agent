@@ -14,6 +14,8 @@ import os
 import sys
 from typing import Callable
 
+from hermes_cli.product_identity import product_name
+
 #: Deprecation notices, printed once the server is ready (on a terminal's stderr, never for a backend an app
 #: starts for itself) and in --help. The one place to change their wording; the docs and the dashboard's banner
 #: say the same.
@@ -127,8 +129,8 @@ def build_dashboard_parser(
     # surfaces that merely share this server.
     serve_parser = subparsers.add_parser(
         "serve",
-        help="Start the Hermes backend server (headless; powers the desktop app and remote backends)",
-        description="Run the Hermes backend server — the JSON-RPC/WebSocket gateway the "
+        help=f"Start the {product_name()} backend server (headless; powers the desktop app and remote backends)",
+        description=f"Run the {product_name()} backend server — the JSON-RPC/WebSocket gateway the "
             "desktop app and remote clients connect to. Headless: it never opens "
             "a browser UI.",
         epilog=SERVE_DEPRECATION)

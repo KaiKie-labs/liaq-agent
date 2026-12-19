@@ -185,6 +185,8 @@ class TestLiaqEntryPointLogic:
         import liaq_cli.main
         importlib.reload(liaq_cli.main)
         assert os.environ.get("_LIAQ_COMMAND") == "1"
+        # Clean up so the marker does not leak into later tests in the same process.
+        os.environ.pop("_LIAQ_COMMAND", None)
 
     def test_liaq_precedence_liaq_home_over_hermes_home(self, liaq_env, monkeypatch):
         """Verify LIAQ_HOME takes precedence over HERMES_HOME for liaq entry point logic."""
@@ -196,6 +198,9 @@ class TestLiaqEntryPointLogic:
         import importlib
         import liaq_cli.main
         importlib.reload(liaq_cli.main)
+        
+        # Clean up so the marker does not leak into later tests in the same process.
+        os.environ.pop("_LIAQ_COMMAND", None)
         
         # After import, HERMES_HOME should be overwritten to LIAQ_HOME
         assert os.environ.get("HERMES_HOME") == str(liaq_env["liaq_home"])
@@ -211,6 +216,9 @@ class TestLiaqEntryPointLogic:
         import liaq_cli.main
         importlib.reload(liaq_cli.main)
 
+        # Clean up so the marker does not leak into later tests in the same process.
+        os.environ.pop("_LIAQ_COMMAND", None)
+
         # HERMES_HOME is overridden to Liaq's own default (~/.liaq)
         assert os.environ.get("HERMES_HOME") == str(liaq_env["tmp_path"] / ".liaq")
 
@@ -223,6 +231,9 @@ class TestLiaqEntryPointLogic:
         import importlib
         import liaq_cli.main
         importlib.reload(liaq_cli.main)
+        
+        # Clean up so the marker does not leak into later tests in the same process.
+        os.environ.pop("_LIAQ_COMMAND", None)
         
         # HERMES_HOME should be set to Liaq's default (~/.liaq)
         assert os.environ.get("HERMES_HOME") == str(liaq_env["tmp_path"] / ".liaq")

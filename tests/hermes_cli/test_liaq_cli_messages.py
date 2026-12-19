@@ -110,6 +110,28 @@ class TestDoctorMessagesAreProductAware:
         assert not any("hermes setup" in issue for issue in result.issues)
 
 
+class TestChatHelpIsProductAware:
+    """``liaq chat --help`` must not expose Hermes Agent branding."""
+
+    def _chat_help(self, monkeypatch, liaq: bool) -> str:
+        if liaq:
+            monkeypatch.setenv("_LIAQ_COMMAND", "1")
+        else:
+            monkeypatch.delenv("_LIAQ_COMMAND", raising=False)
+        from hermes_cli._parser import build_top_level_parser
+        parser, _subparsers, chat = build_top_level_parser()
+        return chat.format_help()
+
+    def test_liaq_chat_help_no_hermes_agent(self, monkeypatch):
+        help_text = self._chat_help(monkeypatch, liaq=True)
+        assert "Hermes Agent" not in help_text, help_text
+        assert "Liaq Runtime" in help_text, help_text
+
+    def test_hermes_chat_help_keeps_hermes_agent(self, monkeypatch):
+        help_text = self._chat_help(monkeypatch, liaq=False)
+        assert "Hermes Agent" in help_text, help_text
+
+
 if __name__ == "__main__":
     import sys
     sys.exit(pytest.main([__file__, "-v"]))

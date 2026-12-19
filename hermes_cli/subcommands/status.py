@@ -1,15 +1,17 @@
-"""``hermes status`` subcommand parser."""
+"""``{cli_cmd} status`` subcommand parser."""
 
 from __future__ import annotations
 
 from typing import Callable
+
+from hermes_cli.product_identity import cli_cmd, product_name
 
 
 def build_status_parser(subparsers, *, cmd_status: Callable) -> None:
     """Attach the ``status`` subcommand to ``subparsers``."""
     status_parser = subparsers.add_parser(
         "status", help="Show status of all components",
-        description="Display status of Hermes Agent components")
+        description=f"Display status of {product_name()} components")
     status_parser.add_argument(
         "--full", "--all", dest="full", action="store_true",
         help="Show every section (keys redacted) instead of the one-screen summary")
