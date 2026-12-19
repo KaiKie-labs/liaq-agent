@@ -17,7 +17,7 @@ def build_acp_parser(subparsers, *, cmd_acp: Callable) -> None:
     add_accept_hooks_flag(acp_parser)
     acp_parser.add_argument(
         "--version", action="store_true", dest="acp_version",
-        help="Print Hermes ACP version and exit")
+        help=f"Print {product_name()} ACP version and exit")
     acp_parser.add_argument(
         "--check", action="store_true",
         help="Verify ACP dependencies and adapter imports, then exit")

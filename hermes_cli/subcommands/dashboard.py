@@ -14,17 +14,15 @@ import os
 import sys
 from typing import Callable
 
-from hermes_cli.product_identity import product_name
+from hermes_cli.product_identity import cli_cmd, product_name
 
 #: Deprecation notices, printed once the server is ready (on a terminal's stderr, never for a backend an app
 #: starts for itself) and in --help. The one place to change their wording; the docs and the dashboard's banner
 #: say the same.
-DASHBOARD_DEPRECATION = (
-    "`hermes dashboard` is deprecated: the gateway's Webapp (`hermes webapp`) and Hermes Desktop replace it. "
-    "See what a move would do with `hermes gateway migrate --backends --apply --dry-run`.")
-SERVE_DEPRECATION = (
-    "`hermes serve` is deprecated as a way to host chats: the gateway is the supported backend for Hermes "
-    "Desktop, the Webapp and the mobile apps.")
+DASHBOARD_DEPRECATION = f"""`{cli_cmd()} dashboard` is deprecated: the gateway's Webapp (`{cli_cmd()} webapp`) and Liaq Desktop replace it.
+See what a move would do with `{cli_cmd()} gateway migrate --backends --apply --dry-run`."""
+SERVE_DEPRECATION = f"""`{cli_cmd()} serve` is deprecated as a way to host chats: the gateway is the supported backend for Liaq
+Desktop, the Webapp and the mobile apps."""
 
 
 def print_deprecation_notice(*, headless: bool, isolated: bool) -> None:
@@ -109,7 +107,7 @@ def build_dashboard_parser(
     """Attach ``dashboard`` (browser UI) and ``serve`` (headless backend the desktop spawns)."""
     dashboard_parser = subparsers.add_parser(
         "dashboard", help="Start the web UI dashboard (deprecated)",
-        description="Launch the Hermes Agent web dashboard for managing config, API keys, and sessions",
+        description=f"Launch the {product_name()} web dashboard for managing config, API keys, and sessions",
         epilog=DASHBOARD_DEPRECATION,
     )
     _add_server_runtime_args(dashboard_parser)

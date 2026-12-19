@@ -1284,6 +1284,21 @@ stage_complete() {
         "$INSTALL_DIR/.hermes/bin/${PRODUCT}" update --set-channel "$CHANNEL" \
             || fail "could not save the $CHANNEL update channel" other
     fi
+    # Post-install verification: confirm the product executable exists and is runnable.
+    # This catches the failure mode where the installer reports success but the
+    # expected executable (e.g. `liaq`) is missing from the environment.
+    local bin_dir="$INSTALL_DIR/.hermes/bin"
+    local exe="$bin_dir/${PRODUCT}"
+    if [ ! -x "$exe" ]; then
+        fail "${PRODUCT} executable not found at $exe; installation incomplete" products_build_failed
+    fi
+    # Verify the executable resolves to the Liaq entry point, not the upstream Hermes executable.
+    local version_out
+    version_out="$("$exe" --version 2>&1)" || fail "${PRODUCT} --version failed; installation incomplete" products_build_failed
+    case "$version_out" in
+        *"${PRODUCT^} Runtime"*) : ;;  # expected product identity
+        *"Hermes Agent"*) fail "${PRODUCT} --version reports Hermes Agent identity; wrong entry point" products_build_failed ;;
+    esac
     log_success "${PRODUCT^} Agent install complete. Run: ${PRODUCT}"
 }
 

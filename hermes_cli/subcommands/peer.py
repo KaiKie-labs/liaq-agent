@@ -512,8 +512,8 @@ def build_peer_parser(subparsers) -> None:
             f'  {cli_cmd()} peer dm spark/researcher "..."   # named profile on a multiplexed peer\n'
             f"  {cli_cmd()} peer run spark --idempotency-key ticket-123 < long-task.txt\n"
             f"  {cli_cmd()} peer status spark run_abc123\n"
-            "  hermes peer stop spark run_abc123\n"
-            "  hermes peer remove spark\n"
+            f"  {cli_cmd()} peer stop spark run_abc123\n"
+            f"  {cli_cmd()} peer remove spark\n"
             "\n"
             "Exit codes: 0 ok, 1 delivery/peer error, 2 usage error."),
         formatter_class=argparse.RawDescriptionHelpFormatter)

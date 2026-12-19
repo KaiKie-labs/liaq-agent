@@ -1,6 +1,8 @@
-"""``hermes cloud`` subcommand parser."""
+"""``{cli_cmd} cloud`` subcommand parser."""
 
 from __future__ import annotations
+
+from hermes_cli.product_identity import cli_cmd, product_name
 
 
 def _cmd_cloud(args):
@@ -12,17 +14,17 @@ def _cmd_cloud(args):
 def build_cloud_parser(subparsers) -> None:
     """Attach the ``cloud`` subcommand to ``subparsers``."""
     parser = subparsers.add_parser(
-        "cloud", help="Move this Hermes into a Hermes Cloud agent",
-        description="List your Hermes Cloud agents, move this Hermes into one (replacing it, or a new one "
-        "created for it), and undo a move. Uses this install's Nous sign-in (hermes auth add nous).")
+        "cloud", help=f"Move this {product_name()} into a Liaq Cloud agent",
+        description=f"List your Liaq Cloud agents, move this {product_name()} into one (replacing it, or a new one "
+        f"created for it), and undo a move. Uses this install's Nous sign-in ({cli_cmd()} auth add nous).")
     actions = parser.add_subparsers(dest="cloud_action")
-    actions.add_parser("list", help="List your Hermes Cloud agents")
+    actions.add_parser("list", help="List your Liaq Cloud agents")
 
     move = actions.add_parser(
-        "transfer", help="Replace a cloud agent with this Hermes, or create a new one for it",
-        description="Back up this Hermes and restore it on a Hermes Cloud agent with hermes import --keep-host: "
+        "transfer", help="Replace a cloud agent with this Liaq, or create a new one for it",
+        description=f"Back up this {product_name()} and restore it on a Liaq Cloud agent with {cli_cmd()} import --keep-host: "
         "memory, persona, skills, conversations, scheduled jobs, agents, settings and API keys come over; the "
-        "cloud agent keeps its Nous sign-in, model and provider and Hermes Cloud tools. Messaging bots arrive "
+        "cloud agent keeps its Nous sign-in, model and provider and Liaq Cloud tools. Messaging bots arrive "
         "switched off and scheduled jobs paused, so this machine keeps running them until you move each one. "
         "The cloud agent backs itself up first; the command prints how to undo.")
     target = move.add_mutually_exclusive_group()
