@@ -16,6 +16,7 @@ from typing import Any, Dict, NamedTuple, Optional, Tuple
 from agent.error_classifier import FailoverReason
 from agent.stream_max_lifetime import StreamLifetimeExceeded
 from hermes_constants import display_hermes_home
+from hermes_cli.product_identity import cli_cmd
 from persistence.conversation.messages import (
     CONTENT_REFUSED_DISPLAY_KIND, CONTENT_REFUSED_METADATA_KEY, CONTENT_REFUSED_NOTICE,
 )
@@ -493,11 +494,11 @@ def oauth_relogin_command(provider: Any) -> str:
 
     slug = str(provider or "").strip().lower()
     if slug == "nous":
-        return f"hermes {profile_cli_selector()}portal"
+        return f"{cli_cmd()} {profile_cli_selector()}portal"
     if slug == QWEN_OAUTH_PROVIDER:
         # `auth add` only re-reads the discontinued login's token file; `hermes model` picks a replacement.
-        return f"hermes {profile_cli_selector()}model"
-    return external_cli_relogin_command(slug) or f"hermes {profile_cli_selector()}auth add {slug} --type oauth"
+        return f"{cli_cmd()} {profile_cli_selector()}model"
+    return external_cli_relogin_command(slug) or f"{cli_cmd()} {profile_cli_selector()}auth add {slug} --type oauth"
 
 
 # Qwen OAuth was discontinued upstream (2026-04-15): no sign-in renews its token, so every
