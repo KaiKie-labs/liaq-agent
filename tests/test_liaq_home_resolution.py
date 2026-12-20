@@ -57,6 +57,7 @@ class TestLiaqHomeResolution:
             env=full_env,
             cwd="/tmp",
             timeout=30,
+            check=False,
         )
         return result.returncode, result.stdout, result.stderr
 
@@ -323,6 +324,7 @@ class TestIntegrationWithInstalledEntryPoints:
             env={**os.environ, "HERMES_HOME": "/tmp/hermes_test_integration"},
             cwd="/tmp",
             timeout=30,
+            check=False,
         )
         assert result.returncode == 0
         assert "Hermes Agent" in result.stdout
@@ -337,6 +339,7 @@ class TestIntegrationWithInstalledEntryPoints:
             env={**os.environ, "LIAQ_HOME": "/tmp/liaq_test_integration"},
             cwd="/tmp",
             timeout=30,
+            check=False,
         )
         assert result.returncode == 0
         assert "Liaq Runtime" in result.stdout
