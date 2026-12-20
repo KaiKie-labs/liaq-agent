@@ -30,7 +30,7 @@ function contains(parent, child) {
 }
 
 const productMarker = '.hermes-product'
-const productOwner = 'hermes-frontend-product-v1\n'
+const productOwner = 'liaq-frontend-product-v1\n'
 const developerOutputs = ['ui-tui/dist', 'hermes_cli/web_dist', 'apps/desktop/dist', 'apps/desktop/dist-webapp', 'apps/desktop/build/native-deps']
 
 // `pnpm run builder --<platform> --<arch>` stages one native tree per target
