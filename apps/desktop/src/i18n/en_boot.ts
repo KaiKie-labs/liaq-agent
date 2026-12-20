@@ -3,64 +3,64 @@ import type { Translations } from './types'
 // The boot screen's copy (including the update-hold screen), composed by en.ts.
 export const enBoot = {
   boot: {
-    ready: 'Hermes Desktop is ready',
+    ready: 'Liaq Desktop is ready',
     loadingDesktopHeadline: 'Loading the desktop app...',
     loadingSubtitle: 'It opens here as soon as your agent is ready. This can take a moment.',
     desktopBootFailedWithMessage: message => `Desktop boot failed: ${message}`,
     steps: {
       connectingGateway: 'Connecting live desktop gateway',
-      loadingSettings: 'Loading Hermes settings',
+      loadingSettings: 'Loading Liaq settings',
       loadingSessions: 'Loading recent sessions',
-      retryingRemoteBackend: 'Reconnecting to the remote Hermes backend…',
+      retryingRemoteBackend: 'Reconnecting to the remote Liaq backend…',
       startingDesktopConnection: 'Starting desktop connection',
-      startingHermesDesktop: 'Starting Hermes Desktop…'
+      startingHermesDesktop: 'Starting Liaq Desktop…'
     },
     // The Webapp's boot copy: a browser tab does not name the Desktop app (lib/boot-copy).
     webapp: {
-      ready: 'Hermes is ready',
+      ready: 'Liaq is ready',
       loadingHeadline: 'Loading the web app...',
       steps: {
         startingConnection: 'Starting connection',
-        startingHermes: 'Starting Hermes…'
+        startingHermes: 'Starting Liaq…'
       }
     },
     errors: {
       backgroundExited:
         'The service that runs your chats closed unexpectedly. Restart it to keep going — your chats and settings are safe.',
-      backgroundExitedDuringStartup: 'Hermes stopped right after it started.',
-      backendStopped: 'Hermes stopped working in the background',
-      restartHermes: 'Restart Hermes',
+      backgroundExitedDuringStartup: 'Liaq stopped right after it started.',
+      backendStopped: 'Liaq stopped working in the background',
+      restartHermes: 'Restart Liaq',
       openLogs: 'Open logs',
-      desktopBootFailed: "Hermes couldn't start",
-      gatewayConnectionLost: 'Hermes lost its connection',
+      desktopBootFailed: "Liaq couldn't start",
+      gatewayConnectionLost: 'Liaq lost its connection',
       gatewayConnectionLostDetail:
         'Still trying to reconnect. You can keep reading and drafting. If this keeps up, reconnect now or check your connection settings.',
       reconnectNow: 'Reconnect now',
       connectionSettings: 'Connection settings',
-      gatewaySignInRequired: 'Your remote Hermes signed you out',
+      gatewaySignInRequired: 'Your remote Liaq signed you out',
       gatewaySignInRequiredDetail: 'Sign in again to reconnect. Your chats and settings are safe.',
       signInAgain: 'Sign in again',
-      ipcBridgeUnavailable: "Hermes Desktop couldn't talk to its own background layer. Restart the app."
+      ipcBridgeUnavailable: "Liaq Desktop couldn't talk to its own background layer. Restart the app."
     },
     // Plain causes for a local backend boot failure (`classifyBootFailure`);
     // the raw output stays behind "Show recent logs".
     causes: {
-      exitedEarly: "Hermes' background service stopped right after starting.",
-      timedOut: "Hermes' background service didn't answer in time.",
-      permission: "Hermes couldn't write to its data folder (permission problem).",
-      diskFull: 'The disk is full, so Hermes could not start.',
-      portInUse: 'Another program is using the network port Hermes needs.',
-      installMissing: "Part of Hermes' installation is missing. Choose Repair install to put it back."
+      exitedEarly: "Liaq' background service stopped right after starting.",
+      timedOut: "Liaq' background service didn't answer in time.",
+      permission: "Liaq couldn't write to its data folder (permission problem).",
+      diskFull: 'The disk is full, so Liaq could not start.',
+      portInUse: 'Another program is using the network port Liaq needs.',
+      installMissing: "Part of Liaq' installation is missing. Choose Repair install to put it back."
     },
     failure: {
-      title: "Hermes couldn't start",
+      title: "Liaq couldn't start",
       description:
-        "Hermes' background service didn't come up. Try one of the recovery steps below. Nothing here deletes your chats or settings.",
+        "Liaq' background service didn't come up. Try one of the recovery steps below. Nothing here deletes your chats or settings.",
       details: 'Details',
       remoteTitle: 'Remote gateway sign-in required',
       remoteDescription:
         'Your remote gateway session has expired. Sign in again to reconnect. Nothing here deletes your chats or settings.',
-      webappTitle: 'Sign in to Hermes',
+      webappTitle: 'Sign in to Liaq',
       webappDescription: 'Run hermes webapp on this computer to sign this browser in.',
       retry: 'Retry',
       repairInstall: 'Repair install',
@@ -96,28 +96,28 @@ export const enBoot = {
       identityProvider: 'your identity provider'
     },
     updateHold: {
-      title: 'An earlier update still holds Hermes',
-      titleUnverified: "Hermes can't confirm the last update finished",
+      title: 'An earlier update still holds Liaq',
+      titleUnverified: "Liaq can't confirm the last update finished",
       description:
-        "Hermes is holding off on starting so it can't load files an update may still be changing. It starts by itself as soon as the hold ends.",
+        "Liaq is holding off on starting so it can't load files an update may still be changing. It starts by itself as soon as the hold ends.",
       heldByProcess: pid =>
-        `The update (process ${pid}) exited, but a process it started still holds the Hermes install.`,
-      heldUnknown: 'An update exited, but a process it started still holds the Hermes install.',
-      unverified: "The update helper couldn't check who owns the Hermes install right now. Hermes keeps checking.",
+        `The update (process ${pid}) exited, but a process it started still holds the Liaq install.`,
+      heldUnknown: 'An update exited, but a process it started still holds the Liaq install.',
+      unverified: "The update helper couldn't check who owns the Liaq install right now. Liaq keeps checking.",
       since: time => `Waiting since ${time}`,
       lastChecked: time => `Last checked ${time}`,
       recoveryHint:
-        'This usually clears in a few minutes. If it does not: quit Hermes, end leftover git or hermes processes (or restart the computer), then open Hermes again.',
+        'This usually clears in a few minutes. If it does not: quit Liaq, end leftover git or hermes processes (or restart the computer), then open Liaq again.',
       checkAgain: 'Check again',
-      quit: 'Quit Hermes',
+      quit: 'Quit Liaq',
       openLogs: 'Open logs',
       startAnyway: 'Start anyway…',
-      confirmTitle: 'Start Hermes while the update still holds it?',
+      confirmTitle: 'Start Liaq while the update still holds it?',
       confirmBody:
-        "The leftover update process may still be changing Hermes' files. Starting now can load a half-updated install, which may not work until you run the update again. Hermes records this choice in its log and leaves the update marker in place.",
+        "The leftover update process may still be changing Liaq' files. Starting now can load a half-updated install, which may not work until you run the update again. Liaq records this choice in its log and leaves the update marker in place.",
       confirmKeepWaiting: 'Keep waiting',
       confirmStart: 'Start anyway',
-      startAnywayRefused: 'What holds the install changed before Hermes could start. Review it and try again.'
+      startAnywayRefused: 'What holds the install changed before Liaq could start. Review it and try again.'
     }
   }
 } satisfies Pick<Translations, 'boot'>
