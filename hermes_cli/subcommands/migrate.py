@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 
+from hermes_cli.product_identity import cli_cmd, product_name
+
+
 def build_migrate_parser(subparsers) -> None:
     """Attach the ``migrate`` subcommand to ``subparsers``."""
     from hermes_cli.migrate import cmd_migrate, cmd_migrate_xai
@@ -32,10 +35,11 @@ def build_migrate_parser(subparsers) -> None:
         "relay", help="Convert legacy HERMES_NEMO_RELAY_ATIF_*/ATOF_* exporter vars into relay-plugins.toml",
         description="The NeMo Relay cutover stopped reading the legacy exporter variables. Generate "
             "<hermes home>/relay-plugins.toml from them, point HERMES_NEMO_RELAY_PLUGINS_TOML at it, "
-            "and comment the legacy lines out. `hermes update` runs this for every profile automatically.")
+             "and comment the legacy lines out. "
+             f"`{cli_cmd()} update` runs this for every profile automatically.")
     migrate_relay.add_argument(
         "--all-profiles", action="store_true",
-        help="Migrate the default home and every named profile (what `hermes update` does)")
+        help=f"Migrate the default home and every named profile (what `{cli_cmd()} update` does)")
     migrate_relay.add_argument(
         "--no-validate", action="store_true",
         help="Skip activating the generated file through Relay's validator before writing it")
@@ -52,7 +56,7 @@ def _add_agent_import_parsers(migrate_subparsers) -> None:
 
     for source in IMPORT_SOURCES:
         sub = migrate_subparsers.add_parser(
-            source.name, help=f"Import your {source.label} setup into Hermes",
+            source.name, help=f"Import your {source.label} setup into {product_name()}",
             description=f"Import your {source.label} setup into the active profile through the "
                 "agent-importers plugin (installed from the plugin catalog when missing). Always "
                 "previews first and asks before changing anything.")

@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 from typing import Callable
 
+from hermes_cli.product_identity import cli_cmd
+
 
 def build_mcp_parser(subparsers, *, cmd_mcp: Callable) -> None:
     """Attach the ``mcp`` subcommand to ``subparsers``."""
@@ -13,7 +15,7 @@ def build_mcp_parser(subparsers, *, cmd_mcp: Callable) -> None:
         help="Manage MCP server connections",
         description=(
             "Manage MCP server connections.\n\n"
-            "Use 'hermes mcp add <name> <url>' or 'hermes mcp add <name> -- <cmd...>' to connect a server."
+            f"Use '{cli_cmd()} mcp add <name> <url>' or '{cli_cmd()} mcp add <name> -- <cmd...>' to connect a server."
         ),
     )
     mcp_sub = mcp_parser.add_subparsers(dest="mcp_action")

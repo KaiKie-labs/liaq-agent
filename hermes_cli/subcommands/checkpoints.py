@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from hermes_cli.product_identity import cli_cmd
+from hermes_cli.product_identity import cli_cmd, product_name
 from hermes_constants import display_hermes_home
 
 
@@ -12,7 +12,7 @@ def build_checkpoints_parser(subparsers) -> None:
     checkpoints_parser = subparsers.add_parser(
         "checkpoints", help=f"Inspect / prune / clear {_home}/checkpoints/",
         description="Manage the filesystem checkpoint store — the shadow git "
-        "repo hermes uses to snapshot working directories before "
+        f"repo {product_name()} uses to snapshot working directories before "
         "write_file/patch/terminal calls. Lets you see how much "
         "space checkpoints occupy, force a prune, or wipe the base.")
     from hermes_cli.checkpoints import register_cli as _register_checkpoints_cli

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 
+from hermes_cli.product_identity import cli_cmd
 from hermes_cli import kanban_db as kb
 from hermes_cli import kanban_db_dispatch as kbd
 from hermes_cli import kanban_db_notify as kbn
@@ -462,7 +463,7 @@ def build_parser(parent_subparsers: argparse._SubParsersAction) -> argparse.Argu
     kanban_parser = parent_subparsers.add_parser(
         "kanban",
         help="Multi-profile collaboration board (tasks, links, comments)",
-        description="Durable SQLite-backed task board shared across Hermes profiles. "
+        description="Durable SQLite-backed task board shared across Liaq profiles. "
                     "Tasks are claimed atomically, can depend on other tasks, and "
                     "are executed by a named profile in an isolated workspace. "
                     "See https://hermes-agent.nousresearch.com/docs/user-guide/features/kanban.",
@@ -471,10 +472,10 @@ def build_parser(parent_subparsers: argparse._SubParsersAction) -> argparse.Argu
     # resolution is HERMES_KANBAN_BOARD, then the persisted current-board
     # file, then "default" (kanban_db.get_current_board()).
     kanban_parser.add_argument("--board", default=None, metavar="<slug>",
-                               help="Board slug to operate on. Defaults to the current board (set "
-                                    "via `hermes kanban boards switch <slug>` or the "
-                                    "HERMES_KANBAN_BOARD env var). Use `hermes kanban boards "
-                                    "list` to see all boards.")
+                                help="Board slug to operate on. Defaults to the current board (set "
+                                     f"via `{cli_cmd()} kanban boards switch <slug>` or the "
+                                     "HERMES_KANBAN_BOARD env var). Use "
+                                     f"`{cli_cmd()} kanban boards list` to see all boards.")
     _add_commands(kanban_parser.add_subparsers(dest="kanban_action"), _SPECS)
     kanban_parser.set_defaults(_kanban_parser=kanban_parser)
     return kanban_parser

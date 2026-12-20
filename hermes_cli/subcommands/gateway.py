@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from typing import Callable
 
+from hermes_cli.product_identity import cli_cmd
 from hermes_cli.subcommands._shared import add_accept_hooks_flag
 
 
@@ -185,10 +186,10 @@ def build_gateway_parser(
                     'single-use ticket, until stdin closes. A line may add "profile": "<name>" for '
                     'another profile the same gateway serves. Purpose "interactive" is the WebSocket\'s '
                     "ticket for every profile that gateway serves. It never starts a gateway: use "
-                    "`hermes gateway attach --start` for that. Tickets are credentials: they are printed "
+                     f"`{cli_cmd()} gateway attach --start` for that. Tickets are credentials: they are printed "
                     "for the calling process only and never logged.",
         epilog="Exit codes: 0 probe printed, or --serve ended at stdin EOF; 2 invalid invocation; "
-               "otherwise (--serve with no gateway to use) the exit code `hermes gateway ensure` "
+               f"otherwise (--serve with no gateway to use) the exit code `{cli_cmd()} gateway ensure` "
                "gives the same verdict.")
     _flag(gateway_tickets, "--json", help="Emit JSON lines (default)")
     tickets_mode = gateway_tickets.add_mutually_exclusive_group(required=True)
@@ -324,8 +325,9 @@ def build_gateway_parser(
             "Authenticates as your Nous Portal account (the connector derives the "
             "authoritative tenant from it), mints this gateway's per-gateway secret "
             "and per-tenant delivery key, and writes GATEWAY_RELAY_ID / "
-            "GATEWAY_RELAY_SECRET / GATEWAY_RELAY_DELIVERY_KEY into ~/.hermes/.env. "
-            "Requires being logged in (hermes setup). Not available in managed installs.")
+             "GATEWAY_RELAY_SECRET / GATEWAY_RELAY_DELIVERY_KEY into ~/.liaq/.env. "
+             "Requires being logged in "
+             f"({cli_cmd()} setup). Not available in managed installs.")
     gateway_enroll.add_argument("--token", default=None,
         help="The single-use enrollment token from the connector (delivered with "
             "your gateway config). Also settable via GATEWAY_RELAY_ENROLL_TOKEN.")
@@ -351,13 +353,13 @@ def build_gateway_parser(
         "proxy", help="Local OpenAI-compatible proxy to OAuth providers",
         description="Run a local HTTP server that forwards OpenAI-compatible requests "
             "to an OAuth-authenticated provider (e.g. Nous Portal). External "
-            "apps send the API key in <HERMES_HOME>/proxy_token (`hermes proxy start` "
-            "also shows it on a terminal); the proxy attaches your real credentials.")
+            "apps send the API key in <HERMES_HOME>/proxy_token ("
+            f"`{cli_cmd()} proxy start` also shows it on a terminal); the proxy attaches your real credentials.")
     proxy_subparsers = proxy_parser.add_subparsers(dest="proxy_command")
 
     proxy_start = proxy_subparsers.add_parser("start", help="Run the proxy in the foreground")
     proxy_start.add_argument("--provider", default="nous",
-        help="Upstream provider: nous or xai (default: nous). See `hermes proxy providers`.")
+        help=f"Upstream provider: nous or xai (default: nous). See `{cli_cmd()} proxy providers`.")
     proxy_start.add_argument("--host", default=None,
         help="Bind address (default: 127.0.0.1). Use 0.0.0.0 to expose on LAN.")
     proxy_start.add_argument("--port", type=int, default=None, help="Bind port (default: 8645)")

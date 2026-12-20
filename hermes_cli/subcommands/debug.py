@@ -5,26 +5,28 @@ from __future__ import annotations
 import argparse
 from typing import Callable
 
+from hermes_cli.product_identity import cli_cmd, product_name
+
 
 def build_debug_parser(subparsers, *, cmd_debug: Callable) -> None:
     """Attach the ``debug`` subcommand to ``subparsers``."""
     debug_parser = subparsers.add_parser(
         "debug", help="Debug tools — upload logs and system info for support",
-        description="Debug utilities for Hermes Agent. Use 'hermes debug share' to "
+        description=f"Debug utilities for {product_name()}. Use '{cli_cmd()} debug share' to "
         "upload an allowlisted debug summary (versions, config key names, error "
-        "counts; no log text) to a public paste, or 'hermes debug share --nous' "
-        "to send full redacted logs to private Nous storage.",
+        "counts; no log text) to a public paste, or "
+        f"'{cli_cmd()} debug share --nous' to send full redacted logs to private Nous storage.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog="""\
+        epilog=f"""\
 Examples:
-    hermes debug share              Upload debug report (asks for confirmation)
-    hermes debug share --yes        Skip confirmation (for scripts/CI)
-    hermes debug share --lines 500  Scan/include more log lines
-    hermes debug share --expire 30  Keep dpaste.com fallback pastes for 30 days
-    hermes debug share --local      Print report locally (no upload)
-    hermes debug share --nous --no-redact  Send unredacted logs to Nous storage
-    hermes debug share --nous       Upload to Nous-internal storage (private)
-    hermes debug delete <url>       Delete a previously uploaded paste
+    {cli_cmd()} debug share              Upload debug report (asks for confirmation)
+    {cli_cmd()} debug share --yes        Skip confirmation (for scripts/CI)
+    {cli_cmd()} debug share --lines 500  Scan/include more log lines
+    {cli_cmd()} debug share --expire 30  Keep dpaste.com fallback pastes for 30 days
+    {cli_cmd()} debug share --local      Print report locally (no upload)
+    {cli_cmd()} debug share --nous --no-redact  Send unredacted logs to Nous storage
+    {cli_cmd()} debug share --nous       Upload to Nous-internal storage (private)
+    {cli_cmd()} debug delete <url>       Delete a previously uploaded paste
 """)
     debug_sub = debug_parser.add_subparsers(dest="debug_command")
     share_parser = debug_sub.add_parser(
@@ -59,7 +61,7 @@ Examples:
             "gated viewer — and auto-deletes after 14 days. Still force-redacts "
             "secrets unless --no-redact is also passed.")
     delete_parser = debug_sub.add_parser(
-        "delete", help="Delete a paste uploaded by 'hermes debug share'")
+        "delete", help=f"Delete a paste uploaded by '{cli_cmd()} debug share'")
     delete_parser.add_argument(
         "urls", nargs="*", default=[],
         help="One or more paste URLs to delete (e.g. https://paste.rs/abc123)")

@@ -23,7 +23,7 @@ def build_acp_parser(subparsers, *, cmd_acp: Callable) -> None:
         help="Verify ACP dependencies and adapter imports, then exit")
     acp_parser.add_argument(
         "--setup", action="store_true",
-        help="Run interactive Hermes provider/model setup for ACP terminal auth")
+        help="Run interactive provider/model setup for ACP terminal auth")
     acp_parser.add_argument(
         "--setup-browser", action="store_true",
         help="Install PM's pinned Chromium for browser_exec (idempotent).")

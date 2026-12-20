@@ -8,7 +8,7 @@ notice. ``resume`` removes it and operation resumes on the next tick — no rest
 
 from __future__ import annotations
 
-from hermes_cli.product_identity import cli_cmd
+from hermes_cli.product_identity import cli_cmd, product_name
 
 import argparse
 
@@ -21,14 +21,14 @@ def cmd_pause(args: argparse.Namespace) -> int:
     already = is_engaged()
     path = engage(reason=reason)
     state = get_state() or {}
-    verb = "Still paused" if already else "Hermes paused"
+    verb = "Still paused" if already else f"{product_name()} paused"
     detail = f" — reason: {state['reason']}" if state.get("reason") else ""
     print(f"⏸️  {verb}{detail}")
     print(f"    sentinel: {path}")
     print(
         "    Cron dispatch, kanban dispatch, and new gateway turns (messaging and interactive\n"
         "    CLI, TUI and Desktop turns alike) are on hold. In-flight work keeps running.\n"
-        "    Run `hermes resume` to lift the pause.")
+        f"    Run `{cli_cmd()} resume` to lift the pause.")
     return 0
 
 
@@ -37,9 +37,9 @@ def cmd_resume(args: argparse.Namespace) -> int:
     from agent.estop import disengage, sentinel_path
 
     if disengage():
-        print("▶️  Hermes resumed — dispatch picks up on the next tick.")
+        print(f"▶️  {product_name()} resumed — dispatch picks up on the next tick.")
     else:
-        print(f"Hermes is not paused (no sentinel at {sentinel_path()}).")
+        print(f"{product_name()} is not paused (no sentinel at {sentinel_path()}).")
     return 0
 
 
@@ -49,8 +49,8 @@ def build_pause_parser(subparsers) -> None:
         "pause", help="Emergency stop: pause cron/kanban dispatch and new gateway turns",
         description="Engage the global emergency stop. Halts NEW work only — cron "
             "dispatch, kanban dispatch, and new gateway turns — until "
-            "`hermes resume`. Interactive CLI, TUI and Desktop turns are gateway turns, so they "
-            "are held too: each gets \"Hermes is paused\" with the reason. Turns already "
+            f"`{cli_cmd()} resume`. Interactive CLI, TUI and Desktop turns are gateway turns, so they "
+            f"are held too: each gets \"{product_name()} is paused\" with the reason. Turns already "
             "running finish; in-flight work is never killed.")
     pause_parser.add_argument(
         "--reason", default=None, help="Optional reason stored in the sentinel and shown to users")
