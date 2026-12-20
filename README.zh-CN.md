@@ -2,6 +2,9 @@
   <img src="assets/banner.png" alt="Hermes Agent" width="100%">
 </p>
 
+> ⚠️ This translated README is outdated and describes the legacy Hermes Agent product.
+> Liaq documentation is maintained in English: see [README.md](./README.md).
+
 # Hermes Agent ☤
 
 <p align="center">
