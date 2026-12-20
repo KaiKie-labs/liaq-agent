@@ -119,7 +119,7 @@ class TestChatHelpIsProductAware:
         else:
             monkeypatch.delenv("_LIAQ_COMMAND", raising=False)
         from hermes_cli._parser import build_top_level_parser
-        parser, _subparsers, chat = build_top_level_parser()
+        _parser, _subparsers, chat = build_top_level_parser()
         return chat.format_help()
 
     def test_liaq_chat_help_no_hermes_agent(self, monkeypatch):
