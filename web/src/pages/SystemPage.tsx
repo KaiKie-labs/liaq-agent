@@ -243,14 +243,14 @@ function DebugShareButton({
         }
         onClick={() => setOpen(true)}
       >
-        {sharing ? "Sending…" : "Send to Nous"}
+        {sharing ? "Sending…" : "Send to Kaikie"}
       </Button>
       <ConfirmDialog
         open={open}
-        title="Send debug report privately to the Nous team?"
-        description="Uploads a debug bundle to Nous-internal storage, not a public paste. It includes system info (OS, Python and Hermes versions, provider, which API keys are configured, never the keys themselves) and the full agent, gateway and desktop logs (up to 512 KB each, plus update logs when present), which likely contain conversation content, tool outputs and file paths. Secrets are redacted before upload. Only Nous staff and allowlisted Discord moderators can view it, and it auto-deletes after 14 days."
+        title="Send debug report privately to the Kaikie team?"
+        description="Uploads a debug bundle to Kaikie-internal storage, not a public paste. It includes system info (OS, Python and Hermes versions, provider, which API keys are configured, never the keys themselves) and the full agent, gateway and desktop logs (up to 512 KB each, plus update logs when present), which likely contain conversation content, tool outputs and file paths. Secrets are redacted before upload. Only Kaikie staff and allowlisted Discord moderators can view it, and it auto-deletes after 14 days."
         destructive
-        confirmLabel="Send to Nous"
+        confirmLabel="Send to Kaikie"
         cancelLabel="Cancel"
         onCancel={() => setOpen(false)}
         onConfirm={() => {
@@ -618,7 +618,7 @@ export default function SystemPage() {
     setShareResult(null);
     try {
       setShareResult(await api.runDebugShare());
-      showToast("Debug report sent privately to the Nous team", "success");
+      showToast("Debug report sent privately to the Kaikie team", "success");
     } catch (e) {
       showToast(`Debug share failed: ${errorMessage(e)}`, "error");
     } finally {
@@ -659,7 +659,7 @@ export default function SystemPage() {
     setUpdateConfirmOpen(false);
     if (status?.can_update_hermes === false) {
       showToast(
-        "Hermes updates are managed outside this dashboard.",
+        "Liaq updates are managed outside this dashboard.",
         "success",
       );
       return;
@@ -784,7 +784,7 @@ export default function SystemPage() {
         open={canUpdateHermes && updateConfirmOpen}
         onCancel={() => setUpdateConfirmOpen(false)}
         onConfirm={() => void applyUpdate()}
-        title="Update Hermes?"
+        title="Update Liaq?"
         description={
           updateInfo && updateInfo.behind && updateInfo.behind > 0
             ? `This will run 'hermes update' (${updateInfo.update_command}) and pull ${updateInfo.behind} new commit${updateInfo.behind === 1 ? "" : "s"}. The gateway restarts when the update finishes; the current session keeps its prompt cache until then.`
@@ -968,7 +968,7 @@ export default function SystemPage() {
                 <div>{stats?.python_impl} {stats?.python_version}</div>
               </div>
               <div>
-                <div className="text-xs uppercase tracking-wider text-muted-foreground">Hermes</div>
+                <div className="text-xs uppercase tracking-wider text-muted-foreground">Liaq</div>
                 <div className="flex items-center gap-2">
                   <span>v{stats?.hermes_version}</span>
                   {canUpdateHermes &&
@@ -1403,8 +1403,8 @@ export default function SystemPage() {
             </div>
             <ConfirmDialog
               open={!!importConfirmTarget}
-              title="Restore full Hermes backup?"
-              description={`This will overwrite your current Hermes configuration, skills, sessions, and data with the contents of ${backupImportLabel(importConfirmTarget)}. This cannot be undone.`}
+              title="Restore full Liaq backup?"
+              description={`This will overwrite your current Liaq configuration, skills, sessions, and data with the contents of ${backupImportLabel(importConfirmTarget)}. This cannot be undone.`}
               destructive
               confirmLabel="Restore"
               cancelLabel="Cancel"
@@ -1429,8 +1429,8 @@ export default function SystemPage() {
                 <div className="flex flex-col">
                   <span className="text-sm font-medium">Share debug report</span>
                   <span className="text-xs text-muted-foreground max-w-prose">
-                    Sends a debug bundle with full logs (secrets redacted) privately to the Nous team, the
-                    same as <code>hermes debug share --nous</code>. Not a public paste; only Nous staff can
+                    Sends a debug bundle with full logs (secrets redacted) privately to the Kaikie team, the
+                    same as <code>hermes debug share --nous</code>. Not a public paste; only Kaikie staff can
                     view it, and it auto-deletes after 14 days.
                   </span>
                 </div>
@@ -1444,7 +1444,7 @@ export default function SystemPage() {
             {shareResult && (
               <div className="flex flex-col gap-2 border-t border-border pt-3">
                 <div className="flex items-center gap-2">
-                  <Badge tone="success">sent to Nous</Badge>
+                  <Badge tone="success">sent to Kaikie</Badge>
                   <Badge tone="outline">redacted</Badge>
                   <span className="flex items-center gap-1 text-xs text-muted-foreground">
                     <Clock className="h-3 w-3" />
@@ -1452,7 +1452,7 @@ export default function SystemPage() {
                   </span>
                 </div>
                 <span className="text-xs text-muted-foreground">
-                  Only Nous staff can open this link. Share it, or the reference ID, in your
+                  Only Kaikie staff can open this link. Share it, or the reference ID, in your
                   support thread.
                 </span>
 

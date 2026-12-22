@@ -3,20 +3,14 @@
 Every browser-based sign-in callback (provider PKCE/DPoP, Codex/OpenRouter
 loopback, MCP OAuth, and remote gateway connections) lands the user on a
 short-lived tab. This module renders one self-contained, script-free page
-matching the Hermes Agent / Nous Research Portal visual language (light + dark
+matching the Liaq Agent / Kaikie visual language (light + dark
 via ``prefers-color-scheme``) and attaches strict no-referrer / no-store / CSP
 headers so callback query parameters (``code`` / ``state``) never leak.
 """
 
 from __future__ import annotations
-
-import base64
-from functools import lru_cache
 import html
 from http.server import BaseHTTPRequestHandler
-from pathlib import Path
-
-_ASSETS_DIR = Path(__file__).resolve().parent / "assets"
 
 _VALID_STATUSES = frozenset({"success", "canceled", "error"})
 
@@ -190,40 +184,28 @@ p.subtitle {
 }"""
 
 
-@lru_cache(maxsize=1)
-def _load_brand_data_uris() -> tuple[str | None, str | None]:
-    """Return ``(light_png_data_uri, dark_png_data_uri)`` from packaged assets."""
-    uris: list[str | None] = []
-    for filename in ("nous-girl-black.png", "nous-girl-white.png"):
-        asset_path = _ASSETS_DIR / filename
-        try:
-            raw = asset_path.read_bytes()
-        except OSError:
-            uris.append(None)
-        else:
-            encoded = base64.b64encode(raw).decode("ascii")
-            uris.append(f"data:image/png;base64,{encoded}")
-    return uris[0], uris[1]
+# The Liaq wordmark, preserved exactly as the Liaq CLI renders it: one solid
+# colour per row, top -> bottom (banner_title #86B9FF -> banner_dim #5A6A7A).
+LIAQ_ROWS = [
+    "██╗     ██╗ █████╗  ██████╗",
+    "██║     ██║██╔══██╗██╔═══██╗",
+    "██║     ██║███████║██║   ██║",
+    "██║     ██║██╔══██║██║▄▄ ██║",
+    "███████╗██║██║  ██║╚██████╔╝",
+    "╚══════╝╚═╝╚═╝  ╚═╝ ╚══▀▀═╝",
+]
+
+LIAQ_GRADIENT = ["#86B9FF", "#7DA9E4", "#7499CA", "#6C8AAF", "#637A95", "#5A6A7A"]
 
 
-def _render_brand_mark() -> str:
-    light_uri, dark_uri = _load_brand_data_uris()
-    if not light_uri and not dark_uri:
-        return ""
-    fallback = light_uri or dark_uri or ""
-    dark_source = (
-        f'<source media="(prefers-color-scheme: dark)" srcset="{dark_uri}">'
-        if dark_uri
-        else ""
-    )
-    return (
-        '<div class="hero">'
-        f'<picture>{dark_source}'
-        f'<img src="{fallback}" alt="Nous Research" width="84" height="84" draggable="false">'
-        "</picture>"
-        '<span class="hero-line" aria-hidden="true"></span>'
-        "</div>"
-    )
+def _render_liaq_wordmark() -> str:
+    """Render the Liaq wordmark with the CLI's per-row gradient."""
+    parts = []
+    for row, color in zip(LIAQ_ROWS, LIAQ_GRADIENT):
+        parts.append(
+            f'<div style="color:{color};font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:12px;line-height:1">{row}</div>'
+        )
+    return f'<div class="hero">{"".join(parts)}<span class="hero-line" aria-hidden="true"></span></div>'
 
 
 def _normalize_status(status: str) -> str:
@@ -233,16 +215,16 @@ def _normalize_status(status: str) -> str:
 def render_oauth_callback_page(
     *,
     heading: str,
-    subtitle: str = "You can close this tab and return to Hermes Agent.",
+    subtitle: str = "You can close this tab and return to Liaq Agent.",
     status: str = "success",
     pill: str | None = None,
     title: str | None = None,
 ) -> str:
-    """Render the shared Nous Girl Portal Card HTML for an OAuth callback."""
+    """Render the shared Liaq Agent Portal Card HTML for an OAuth callback."""
     safe_status = _normalize_status(status)
     safe_heading = html.escape(heading, quote=True)
     safe_subtitle = html.escape(subtitle, quote=True)
-    safe_title = html.escape(title or f"{heading.rstrip('.')} — Hermes Agent", quote=True)
+    safe_title = html.escape(title or f"{heading.rstrip('.')} — Liaq Agent", quote=True)
     pill_html = ""
     if pill and pill.strip():
         safe_pill = html.escape(pill.strip(), quote=True)
@@ -252,7 +234,7 @@ def render_oauth_callback_page(
             f"<span>{safe_pill}</span>"
             "</div>"
         )
-    mark_html = _render_brand_mark()
+    mark_html = _render_liaq_wordmark()
     return (
         "<!doctype html>\n"
         '<html lang="en">\n'
@@ -272,8 +254,8 @@ def render_oauth_callback_page(
         f'<p class="subtitle">{safe_subtitle}</p>\n'
         f"{pill_html}\n"
         '<footer class="foot">'
-        '<span class="brand">Hermes Agent</span>'
-        "<span>Nous Research</span>"
+        '<span class="brand">Liaq Agent</span>'
+        "<span>Kaikie</span>"
         "</footer>\n"
         "</main>\n"
         "</body>\n"
@@ -292,25 +274,25 @@ def render_provider_callback_page(
     if error == "access_denied":
         return render_oauth_callback_page(
             heading="Sign-in canceled.",
-            subtitle="You can close this tab and try again from Hermes Agent.",
+            subtitle="You can close this tab and try again from Liaq Agent.",
             status="canceled",
             pill=label,
-            title=title_override or f"{label} sign-in canceled — Hermes Agent",
+            title=title_override or f"{label} sign-in canceled — Liaq Agent",
         )
     if error:
         return render_oauth_callback_page(
             heading="Sign-in did not complete.",
-            subtitle="Return to Hermes Agent for details and try again.",
+            subtitle="Return to Liaq Agent for details and try again.",
             status="error",
             pill=label,
-            title=title_override or f"{label} authorization failed — Hermes Agent",
+            title=title_override or f"{label} authorization failed — Liaq Agent",
         )
     return render_oauth_callback_page(
         heading="Authorization received.",
-        subtitle="Return to Hermes Agent to confirm sign-in completed. You can close this tab.",
+        subtitle="Return to Liaq Agent to confirm sign-in completed. You can close this tab.",
         status="success",
         pill=label,
-        title=title_override or f"{label} authorization received — Hermes Agent",
+        title=title_override or f"{label} authorization received — Liaq Agent",
     )
 
 

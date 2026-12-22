@@ -1,9 +1,8 @@
-"""Tests for the shared Hermes Agent OAuth callback page renderer and handlers."""
+"""Tests for the shared Liaq Agent OAuth callback page renderer and handlers."""
 
 from __future__ import annotations
 
 from http.client import HTTPConnection
-from pathlib import Path
 import threading
 
 import pytest
@@ -13,7 +12,7 @@ from hermes_cli.auth_device_flow import _bind_loopback_callback_server, _make_lo
 from hermes_cli.auth_oauth_pkce_plugin import _make_pkce_callback_handler
 from hermes_cli.oauth_callback_page import (
     CALLBACK_SECURITY_HEADERS,
-    _load_brand_data_uris,
+    _render_liaq_wordmark,
     render_oauth_callback_page,
     render_provider_callback_page,
 )
@@ -37,7 +36,7 @@ def _fetch_loopback(handler_cls, path: str) -> tuple[int, dict[str, str], str]:
         server.server_close()
 
 
-def test_render_oauth_callback_page_includes_nous_girl_card_and_themes():
+def test_render_oauth_callback_page_includes_liaq_wordmark_and_kaikie_branding():
     html_text = render_oauth_callback_page(
         heading="Google AI Ultra connected.",
         pill="Google AI Ultra plan",
@@ -47,15 +46,27 @@ def test_render_oauth_callback_page_includes_nous_girl_card_and_themes():
     assert '<meta name="color-scheme" content="light dark">' in html_text
     assert '<meta name="referrer" content="no-referrer">' in html_text
     assert "<h1>Google AI Ultra connected.</h1>" in html_text
-    assert "You can close this tab and return to Hermes Agent." in html_text
+    assert "You can close this tab and return to Liaq Agent." in html_text
     assert "<span>Google AI Ultra plan</span>" in html_text
-    assert '<span class="brand">Hermes Agent</span>' in html_text
-    assert "<span>Nous Research</span>" in html_text
+    assert '<span class="brand">Liaq Agent</span>' in html_text
+    assert "<span>Kaikie</span>" in html_text
     assert 'class="card status-success"' in html_text
-    # Packaged light + dark Nous Girl artwork embedded via zero-JS <picture>
-    assert "<picture>" in html_text
-    assert '(prefers-color-scheme: dark)' in html_text
-    assert "data:image/png;base64," in html_text
+    # The Liaq wordmark is rendered inline with the CLI's per-row gradient.
+    for row in (
+        "██╗     ██╗ █████╗  ██████╗",
+        "██║     ██║██╔══██╗██╔═══██╗",
+        "██║     ██║███████║██║   ██║",
+        "██║     ██║██╔══██║██║▄▄ ██║",
+        "███████╗██║██║  ██║╚██████╔╝",
+        "╚══════╝╚═╝╚═╝  ╚═╝ ╚══▀▀═╝",
+    ):
+        assert row in html_text
+    for color in ("#86B9FF", "#7DA9E4", "#7499CA", "#6C8AAF", "#637A95", "#5A6A7A"):
+        assert f'color:{color}' in html_text
+    # No Nous Girl artwork: the wordmark uses inline divs, not a <picture> or a
+    # base64-encoded image.
+    assert "<picture>" not in html_text
+    assert "data:image/png;base64," not in html_text
     # Script-free: no inline or external scripts ever emitted
     assert "<script" not in html_text.lower()
 
@@ -76,15 +87,12 @@ def test_render_oauth_callback_page_escapes_untrusted_inputs_and_normalizes_stat
     assert "&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;" in html_text
 
 
-def test_render_oauth_callback_page_gracefully_omits_mark_when_assets_missing(monkeypatch):
-    _load_brand_data_uris.cache_clear()
-    monkeypatch.setattr("hermes_cli.oauth_callback_page._ASSETS_DIR", Path("/nonexistent"))
-    try:
-        html_text = render_oauth_callback_page(heading="Connected.")
-    finally:
-        _load_brand_data_uris.cache_clear()
-
+def test_render_liaq_wordmark_is_asset_independent():
+    # The Liaq wordmark is drawn from source, not packaged image assets, so it is
+    # always rendered regardless of the brand-artwork directory.
+    html_text = render_oauth_callback_page(heading="Connected.")
     assert "<h1>Connected.</h1>" in html_text
+    assert "██╗     ██╗ █████╗  ██████╗" in html_text
     assert "<picture>" not in html_text
 
 
@@ -131,7 +139,7 @@ def test_render_provider_callback_page_avoids_claiming_connected_before_exchange
     html_text = render_provider_callback_page("Google AI Ultra plan")
 
     assert "<h1>Authorization received.</h1>" in html_text
-    assert "Return to Hermes Agent to confirm sign-in completed." in html_text
+    assert "Return to Liaq Agent to confirm sign-in completed." in html_text
     assert "connected." not in html_text.lower()
     assert "<span>Google AI Ultra plan</span>" in html_text
 
