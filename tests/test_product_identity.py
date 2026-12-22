@@ -9,12 +9,17 @@ with no import-time side effects.
 import os
 
 import pytest
+import wcwidth
 
+import hermes_cli.product_identity as pi
 from hermes_cli.product_identity import (
+    LIAQ_FALLBACK_GLYPH,
+    LIAQ_GLYPH,
     PRODUCTS,
     active_product,
     cli_cmd,
     is_liaq,
+    liaq_glyph,
     product_icon,
     product_name,
     product_palette,
@@ -23,6 +28,11 @@ from hermes_cli.product_identity import (
     product_terminal_logo_ascii,
     product_logo_svg,
 )
+
+
+def _patch_font(monkeypatch, covers: bool):
+    """Simulate a monospace font that (does/doesn't) cover U+1D577."""
+    monkeypatch.setattr(pi, "_mono_font_has_liaq_glyph", lambda: covers)
 
 
 class TestProductIdentityDefault:
@@ -83,11 +93,13 @@ class TestProductIdentityLiaq:
 
     def test_product_icon_liaq_with_env(self, monkeypatch):
         monkeypatch.setenv("_LIAQ_COMMAND", "1")
+        _patch_font(monkeypatch, True)  # a monospace font with U+1D577
         assert product_icon() == "𝕷"
 
     def test_product_terminal_icon_liaq_with_env(self, monkeypatch):
         """Liaq terminal icon is the 𝕷 brand mark (single terminal cell)."""
         monkeypatch.setenv("_LIAQ_COMMAND", "1")
+        _patch_font(monkeypatch, True)
         assert product_terminal_icon() == "𝕷"
 
     def test_cli_cmd_liaq_with_env(self, monkeypatch):
@@ -167,7 +179,7 @@ class TestProductIdentityNoSideEffects:
     def test_import_does_not_set_env(self, monkeypatch):
         """Importing the module must not set _LIAQ_COMMAND or modify os.environ."""
         before = dict(os.environ)
-        import hermes_cli.product_identity  # noqa: F401
+        import hermes_cli.product_identity
         after = dict(os.environ)
         assert before == after
 
@@ -186,6 +198,76 @@ class TestProductIdentityNoSideEffects:
         monkeypatch.delenv("_LIAQ_COMMAND", raising=False)
         result = active_product()
         assert result is PRODUCTS["hermes"]
+
+
+class TestLiaqGlyphResolution:
+    """The 𝕷 mark must never tofu: 𝕷 only when a monospace font has it, else ASCII "L"."""
+
+    def test_liaq_glyph_uses_unicode_when_font_supports(self, monkeypatch):
+        monkeypatch.delenv("LIAQ_TERMINAL_GLYPH", raising=False)
+        _patch_font(monkeypatch, True)
+        glyph = liaq_glyph()
+        assert glyph == LIAQ_GLYPH
+        assert len(glyph) == 1
+        assert wcwidth.wcwidth(glyph) == 1
+
+    def test_liaq_glyph_falls_back_when_font_lacks_it(self, monkeypatch):
+        monkeypatch.delenv("LIAQ_TERMINAL_GLYPH", raising=False)
+        _patch_font(monkeypatch, False)
+        glyph = liaq_glyph()
+        assert glyph == LIAQ_FALLBACK_GLYPH == "L"
+        assert len(glyph) == 1
+        assert wcwidth.wcwidth(glyph) == 1
+
+    def test_liaq_glyph_unknown_font_falls_back(self, monkeypatch):
+        monkeypatch.delenv("LIAQ_TERMINAL_GLYPH", raising=False)
+        _patch_font(monkeypatch, None)  # cannot confirm -> safe fallback
+        assert liaq_glyph() == LIAQ_FALLBACK_GLYPH
+
+    def test_liaq_glyph_env_override_unicode(self, monkeypatch):
+        monkeypatch.setenv("LIAQ_TERMINAL_GLYPH", "unicode")
+        _patch_font(monkeypatch, False)  # override wins even if font lacks it
+        assert liaq_glyph() == LIAQ_GLYPH
+
+    def test_liaq_glyph_env_override_ascii(self, monkeypatch):
+        monkeypatch.setenv("LIAQ_TERMINAL_GLYPH", "ascii")
+        _patch_font(monkeypatch, True)  # override wins even if font has it
+        assert liaq_glyph() == LIAQ_FALLBACK_GLYPH
+
+    def test_product_icon_liaq_fallback(self, monkeypatch):
+        monkeypatch.setenv("_LIAQ_COMMAND", "1")
+        monkeypatch.delenv("LIAQ_TERMINAL_GLYPH", raising=False)
+        _patch_font(monkeypatch, False)
+        assert product_icon() == LIAQ_FALLBACK_GLYPH
+
+    def test_product_terminal_icon_liaq_fallback(self, monkeypatch):
+        monkeypatch.setenv("_LIAQ_COMMAND", "1")
+        monkeypatch.delenv("LIAQ_TERMINAL_GLYPH", raising=False)
+        _patch_font(monkeypatch, False)
+        assert product_terminal_icon() == LIAQ_FALLBACK_GLYPH
+
+    def test_branding_response_label_resolves_glyph(self, monkeypatch):
+        """The liaq skin's response_label (" 𝕷 Liaq ") resolves to a renderable glyph."""
+        from hermes_cli.skin_engine import load_skin
+
+        monkeypatch.setenv("_LIAQ_COMMAND", "1")
+        monkeypatch.delenv("LIAQ_TERMINAL_GLYPH", raising=False)
+
+        _patch_font(monkeypatch, True)
+        assert load_skin("liaq").get_branding("response_label") == " 𝕷 Liaq "
+
+        _patch_font(monkeypatch, False)
+        resolved = load_skin("liaq").get_branding("response_label")
+        assert resolved == " L Liaq "
+        assert LIAQ_GLYPH not in resolved
+
+    def test_hermes_branding_is_untouched(self, monkeypatch):
+        """Hermes branding (☤) must never be rewritten by the Liaq glyph logic."""
+        from hermes_cli.skin_engine import load_skin
+
+        monkeypatch.delenv("_LIAQ_COMMAND", raising=False)
+        monkeypatch.delenv("LIAQ_TERMINAL_GLYPH", raising=False)
+        assert load_skin("default").get_branding("response_label") == " ☤ Hermes "
 
 
 if __name__ == "__main__":

@@ -2,53 +2,54 @@ import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { LiaqLogo } from './liaq-logo'
-
-/** Character-exact Liaq CLI banner, per the task spec and hermes_cli/skin_engine.py banner_logo. */
-const LIAQ_ROWS = [
-  '██╗     ██╗ █████╗  ██████╗',
-  '██║     ██║██╔══██╗██╔═══██╗',
-  '██║     ██║███████║██║   ██║',
-  '██║     ██║██╔══██║██║▄▄ ██║',
-  '███████╗██║██║  ██║╚██████╔╝',
-  '╚══════╝╚═╝╚═╝  ╚═╝ ╚══▀▀═╝',
-] as const;
-
-/** Per-row colours from the Liaq CLI skin, top -> bottom. */
-const LIAQ_GRADIENT = ['#86B9FF', '#7DA9E4', '#7499CA', '#6C8AAF', '#637A95', '#5A6A7A'] as const;
+import { LIAQ_LOGO_PATH, LIAQ_LOGO_STROKE, LIAQ_LOGO_VIEWBOX } from './liaq-logo-path'
 
 afterEach(() => {
   cleanup()
 })
 
 describe('LiaqLogo', () => {
-  it('renders the exact six-line Liaq CLI banner', () => {
+  it('renders the custom cursive-L vector path (not the ASCII wordmark)', () => {
     const { container } = render(<LiaqLogo />)
 
-    const rows = Array.from(container.querySelectorAll('span > span')).map(
-      node => node.textContent ?? ''
-    )
+    const svg = container.querySelector('svg')
+    expect(svg).not.toBeNull()
+    expect(svg!.getAttribute('viewBox')).toBe(LIAQ_LOGO_VIEWBOX)
 
-    expect(rows).toEqual(LIAQ_ROWS)
-    expect(rows).toHaveLength(6)
+    const path = container.querySelector('path')
+    expect(path).not.toBeNull()
+    expect(path!.getAttribute('d')).toBe(LIAQ_LOGO_PATH)
+    // Monoline stroke, currentColor (theme-aware), round caps/joins.
+    expect(path!.getAttribute('stroke')).toBe('currentColor')
+    expect(path!.getAttribute('stroke-width')).toBe(String(LIAQ_LOGO_STROKE))
+    expect(path!.getAttribute('stroke-linecap')).toBe('round')
+    expect(path!.getAttribute('stroke-linejoin')).toBe('round')
+    expect(path!.getAttribute('fill')).toBe('none')
   })
 
-  it('applies the CLI per-row gradient colour top -> bottom', () => {
-    const { container } = render(<LiaqLogo fontSize={12} />)
-
-    const rows = container.querySelectorAll('span > span')
-    expect(rows).toHaveLength(6)
-
-    rows.forEach((node, index) => {
-      expect(node.style.color).toBe(LIAQ_GRADIENT[index])
-      expect(node.style.display).toBe('block')
-    })
-  })
-
-  it('does not render the Hermes wing or any Hermes product name', () => {
+  it('does not render the old ASCII wordmark or any Hermes branding', () => {
     const { container } = render(<LiaqLogo />)
+    const text = container.textContent ?? ''
 
-    expect(container.textContent).not.toContain('Hermes')
+    expect(text).not.toContain('██')
+    expect(text).not.toContain('Hermes')
     expect(container.querySelector('.brand-wing')).toBeNull()
     expect(container.querySelector('[aria-label="Hermes Agent"]')).toBeNull()
+  })
+
+  it('sizes to a pixel height when fontSize is provided, preserving aspect', () => {
+    const { container } = render(<LiaqLogo fontSize={32} />)
+    const svg = container.querySelector('svg')!
+
+    expect(svg.style.height).toBe('32px')
+    expect(svg.style.width).toBe('auto')
+  })
+
+  it('honours a sizing class when fontSize is omitted', () => {
+    const { container } = render(<LiaqLogo className="h-16 w-16" />)
+    const svg = container.querySelector('svg')!
+
+    expect(svg.classList.contains('h-16')).toBe(true)
+    expect(svg.classList.contains('w-16')).toBe(true)
   })
 })

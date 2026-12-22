@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from hermes_constants import get_hermes_home
-from hermes_cli.product_identity import is_liaq
+from hermes_cli.product_identity import LIAQ_GLYPH, is_liaq, liaq_glyph
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +34,13 @@ class SkinConfig:
         return self.colors.get(key, fallback)
 
     def get_branding(self, key: str, fallback: str = "") -> str:
-        return self.branding.get(key, fallback)
+        value = self.branding.get(key, fallback)
+        if LIAQ_GLYPH in value:
+            # Resolve the 𝕷 brand mark to a renderable glyph (𝕷 or the ASCII "L"
+            # fallback) so the terminal never shows a missing-glyph box. See
+            # product_identity.liaq_glyph() for the detection/override rules.
+            value = value.replace(LIAQ_GLYPH, liaq_glyph())
+        return value
 
     def get_spinner_wings(self) -> list[tuple[str, str]]:
         """Spinner wing pairs, or empty list if none."""

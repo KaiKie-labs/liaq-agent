@@ -1,49 +1,39 @@
 import { cn } from '@/lib/utils'
 
-// The Liaq wordmark, preserved exactly as the CLI renders it. One solid colour
-// per row, top -> bottom (#86B9FF -> #5A6A7A), matching the Liaq terminal CLI
-// skin's per-row paint. The six rows and every character are identical to the
-// CLI banner (hermes_cli/skin_engine.py banner_logo).
-const LIAQ_ROWS = [
-  '██╗     ██╗ █████╗  ██████╗',
-  '██║     ██║██╔══██╗██╔═══██╗',
-  '██║     ██║███████║██║   ██║',
-  '██║     ██║██╔══██║██║▄▄ ██║',
-  '███████╗██║██║  ██║╚██████╔╝',
-  '╚══════╝╚═╝╚═╝  ╚═╝ ╚══▀▀═╝',
-] as const;
+import { LIAQ_LOGO_PATH, LIAQ_LOGO_STROKE, LIAQ_LOGO_VIEWBOX } from './liaq-logo-path'
 
-// Per-row colours from the Liaq CLI skin, top -> bottom.
-const LIAQ_GRADIENT = ['#86B9FF', '#7DA9E4', '#7499CA', '#6C8AAF', '#637A95', '#5A6A7A'] as const;
+// The Liaq brand mark: a custom-drawn cursive L rendered as a vector stroke. It is
+// not the old ASCII "LIAQ" wordmark and not the Unicode `𝕷` glyph (which is missing
+// from common monospace fonts and tofues in terminals). The geometry lives in
+// liaq-logo-path.ts and is shared with the favicon and desktop icons.
+//
+// The mark uses `currentColor`, so it inherits the surrounding text colour and stays
+// legible on both light and dark surfaces without a second asset.
 
 interface LiaqLogoProps {
   className?: string;
-  /** Font size in px for each row. */
+  /** Optional pixel height. When omitted the mark sizes to its container via className. */
   fontSize?: number;
 }
 
-export function LiaqLogo({ className, fontSize = 12 }: LiaqLogoProps) {
+export function LiaqLogo({ className, fontSize }: LiaqLogoProps) {
   return (
-    <span
-      className={cn('font-mono leading-none', className)}
-      style={{
-        display: 'inline-block',
-        lineHeight: 1,
-      }}
+    <svg
+      aria-hidden="true"
+      className={cn('block', className)}
+      focusable="false"
+      preserveAspectRatio="xMidYMid meet"
+      style={fontSize != null ? { height: fontSize, width: 'auto' } : undefined}
+      viewBox={LIAQ_LOGO_VIEWBOX}
     >
-      {LIAQ_ROWS.map((row, i) => (
-        <span
-          key={i}
-          style={{
-            color: LIAQ_GRADIENT[i],
-            fontSize: `${fontSize}px`,
-            display: 'block',
-            lineHeight: 1,
-          }}
-        >
-          {row}
-        </span>
-      ))}
-    </span>
-  );
+      <path
+        d={LIAQ_LOGO_PATH}
+        fill="none"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={LIAQ_LOGO_STROKE}
+      />
+    </svg>
+  )
 }

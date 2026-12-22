@@ -2,17 +2,77 @@
 
 Single source of truth for product identity (name, icon, command, description,
 terminal symbol, brand palette, logo asset). Intentionally lightweight:
-standard library only, no import-time side effects, no Hermes runtime imports,
-no cached global state. Identity detection reads ``_LIAQ_COMMAND`` from the
-current environment on every call.
+standard library only, no import-time side effects, no Hermes runtime imports.
+Identity (``_LIAQ_COMMAND``) is read fresh on every call with no caching; a bounded
+memo caches only the font-capability probe used by :func:`liaq_glyph`.
 """
 
 from __future__ import annotations
 
 import os
+import shutil
+import subprocess
+from functools import lru_cache
 from typing import Final
 
 _LIAQ_COMMAND_ENV = "_LIAQ_COMMAND"
+
+# Liaq brand mark glyph. U+1D577 (MATHEMATICAL BOLD FRAKTUR CAPITAL L, "𝕷") is the
+# intended stylised L, but it is absent from most monospace fonts, so a terminal that
+# lacks it renders a missing-glyph box (tofu). See liaq_glyph() below: we only emit
+# U+1D577 when a monospace font provably covers it, otherwise a single-cell ASCII "L"
+# so output never shows a tofu box and never breaks cell-width alignment.
+LIAQ_GLYPH = "\U0001D577"
+LIAQ_FALLBACK_GLYPH = "L"
+
+_UNICODE_ON = {"unicode", "on", "1", "true", "yes", "fraktur"}
+_ASCII_ONLY = {"ascii", "fallback", "off", "0", "false", "no", "plain"}
+
+
+@lru_cache(maxsize=1)
+def _mono_font_has_liaq_glyph() -> bool | None:
+    """Best-effort probe: does any monospace font cover U+1D577?
+
+    True/False when fontconfig can answer, None when it cannot (non-POSIX, missing
+    ``fc-list``, or a failure). Callers treat None as "not confirmed" and fall back.
+    """
+    if os.name != "posix":
+        return None
+    fc_list = shutil.which("fc-list")
+    if not fc_list:
+        return None
+    try:
+        result = subprocess.run(
+            [fc_list, f":charset={ord(LIAQ_GLYPH):x}", "spacing=mono", "family"],
+            capture_output=True,
+            text=True,
+            timeout=2,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if result.returncode != 0:
+        return None
+    return bool(result.stdout.strip())
+
+
+def liaq_glyph() -> str:
+    """The Liaq brand mark for a terminal.
+
+    Returns U+1D577 only when the environment confirms a monospace font has it (or
+    ``LIAQ_TERMINAL_GLYPH=unicode`` forces it); otherwise returns the single-cell
+    ASCII ``L``. This prevents missing-glyph boxes, width overflow and broken
+    alignment on terminals/fonts without the glyph, while keeping the stylised mark
+    where it is supported.
+    """
+    override = os.environ.get("LIAQ_TERMINAL_GLYPH", "").strip().lower()
+    if override in _UNICODE_ON:
+        return LIAQ_GLYPH
+    if override in _ASCII_ONLY:
+        return LIAQ_FALLBACK_GLYPH
+    if _mono_font_has_liaq_glyph() is True:
+        return LIAQ_GLYPH
+    return LIAQ_FALLBACK_GLYPH
 
 # Central product metadata, keyed by CLI command name.
 # Hermes values are preserved exactly as they were before the Liaq redesign.
@@ -103,13 +163,23 @@ def product_name() -> str:
 
 
 def product_icon() -> str:
-    """Return the active product icon."""
-    return str(active_product()["icon"])
+    """Return the active product icon.
+
+    Liaq's 𝕷 is emitted only when the terminal font can render it; otherwise the
+    single-cell ASCII fallback, so banners never show a tofu box.
+    """
+    icon = str(active_product()["icon"])
+    return liaq_glyph() if is_liaq() and icon == LIAQ_GLYPH else icon
 
 
 def product_terminal_icon() -> str:
-    """Return the active product's terminal icon (single-character fallback)."""
-    return str(active_product()["terminal_icon"])
+    """Return the active product's terminal icon (single-character fallback).
+
+    Same glyph resolution as :func:`product_icon` — the 𝕷 brand mark when the
+    monospace font has it, else ASCII ``L``.
+    """
+    icon = str(active_product()["terminal_icon"])
+    return liaq_glyph() if is_liaq() and icon == LIAQ_GLYPH else icon
 
 
 def cli_cmd() -> str:

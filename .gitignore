@@ -360,3 +360,7 @@ infografico/
 /pm/.lock.json.lock
 
 apps/desktop/.dist-build*
+
+# build outputs / icon intermediates
+apps/desktop/dist-webapp/
+apps/desktop/scripts/.icon-build/

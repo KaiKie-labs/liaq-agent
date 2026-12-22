@@ -174,7 +174,7 @@ export function Intro({ personality, seed }: IntroProps) {
       data-slot="aui_intro"
     >
       <div className="w-full min-w-0">
-        <LiaqLogo className="mb-3" fontSize={20} />
+        <LiaqLogo className="mb-4 h-16 w-16" />
 
         <p className="m-0 text-center leading-normal tracking-tight">{body}</p>
       </div>
