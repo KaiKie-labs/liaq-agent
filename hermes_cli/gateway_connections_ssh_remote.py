@@ -221,7 +221,7 @@ def locate_hermes(ssh: SshConnection, remote_hermes_path: str) -> str:
         if candidate and _is_executable(ssh, candidate):
             return candidate
     raise _err("hermes-not-found",
-               "Hermes is not installed on the remote host (no `hermes` executable found). Install it there, "
+               "Liaq is not installed on the remote host (no `hermes` executable found). Install it there, "
                "or set the Hermes path explicitly on the connection.")
 
 

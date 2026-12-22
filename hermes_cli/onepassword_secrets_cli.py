@@ -204,7 +204,7 @@ def cmd_status(args: argparse.Namespace) -> int:
         else:
             console.print(
                 f"\n  [yellow]No active op session and {token_env} is unset — "
-                "Hermes will warn and skip 1Password on next startup.[/yellow]"
+                "Liaq will warn and skip 1Password on next startup.[/yellow]"
             )
     if not references:
         console.print(

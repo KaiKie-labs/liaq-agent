@@ -134,13 +134,13 @@ export const BROWSER_BRIDGE_STUBS = {
   },
   updates: {
     apply: async () => ({
-      command: 'hermes update',
+      command: 'liaq update',
       manual: true,
-      message: 'Run `hermes update` on the server host',
+      message: 'Run `liaq update` on the server host',
       ok: false
     }),
     check: async () => ({
-      message: 'Use `hermes update` on the server host',
+      message: 'Use `liaq update` on the server host',
       reason: 'browser-hosted',
       supported: false
     }),

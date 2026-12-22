@@ -5,7 +5,7 @@ export const jaFirstRun: FirstRunCopy = {
     title: 'Liaq を設定',
     resume: 'セットアップを再開',
     upgradeRequired:
-      'セッションなしのセットアップには、このマシン上の Liaq の更新が必要です。そのマシンで hermes update を実行し、Liaq を再起動してから再試行してください。チャットは変更されません。',
+      'セッションなしのセットアップには、このマシン上の Liaq の更新が必要です。そのマシンで liaq update を実行し、Liaq を再起動してから再試行してください。チャットは変更されません。',
     intro: '任意の設定をいくつか選ぶと、いつものチャットを使えます。セットアップで会話が作成されることはありません。',
     appearance: '外観',
     model: 'モデルを選択',

@@ -280,7 +280,7 @@ async def console_ws(ws: WebSocket) -> None:
             return await run_admitted_command(line, confirmed=confirmed, command_id=command_id)
         if command_id == command_generation:
             active_task = None
-        await out.error_then_complete("Hermes is restarting; run the command again in a moment.", line, command_id,
+        await out.error_then_complete("Liaq is restarting; run the command again in a moment.", line, command_id,
                                       "error")
 
     async def run_admitted_command(line: str, *, confirmed: bool, command_id: int) -> None:

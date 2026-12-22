@@ -726,7 +726,7 @@ export const arRedesign: RedesignOverlay = {
   firstRun: {
     guide: {
       upgradeRequired:
-        'يحتاج Liaq على هذا الجهاز إلى تحديث للإعداد دون محادثة. شغّل hermes update على ذلك الجهاز، وأعد تشغيل Liaq، ثم أعد المحاولة. محادثاتك لم تتغير.'
+        'يحتاج Liaq على هذا الجهاز إلى تحديث للإعداد دون محادثة. شغّل liaq update على ذلك الجهاز، وأعد تشغيل Liaq، ثم أعد المحاولة. محادثاتك لم تتغير.'
     },
     intro: {
       greeting: 'مرحبًا، أنا وكيلك.'

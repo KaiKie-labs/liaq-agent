@@ -739,7 +739,7 @@ class RelayAdapter(RelayAuthLifecycleMixin, RelayDiscordInteractionMixin, BasePl
         chat_id: str,
         tasks: list,
         *,
-        title: str = "Hermes is working",
+        title: str = "Liaq is working",
         reply_to: Optional[str] = None,
         metadata: Optional[dict[str, Any]] = None,
         fallback_text: Optional[str] = None,

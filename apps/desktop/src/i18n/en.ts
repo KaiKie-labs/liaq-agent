@@ -4103,7 +4103,7 @@ export const en: Translations = {
     changeLogImproved: 'Improved',
     changeLogOther: 'Other improvements',
     changeLogFallbackLabel: 'In this update',
-    changeLogFallbackItem: 'Improvements and fixes',
+    changeLogFallbackItem: 'Refreshed Liaq branding and identity, clearer Telegram lifecycle notifications, updated update and restart messaging, new Liaq logo and browser icon',
     wait: enUpdateWait,
     applyStatus: {
       preparing: 'Updating backend…',
@@ -4112,7 +4112,7 @@ export const en: Translations = {
       notAvailable: 'Update not available for this backend.',
       failed: 'Backend update failed.',
       noReturn: 'Backend didn’t come back online. The update may not have completed — check the backend host.',
-      owed: steps => `Backend updated, but still owed: ${steps}. Re-run \`hermes update\` to finish them.`
+      owed: steps => `Backend updated, but still owed: ${steps}. Re-run \`liaq update\` to finish them.`
     },
     appName: 'Liaq', // Update-status overlay + version-details (mechanism-aware update UI).
     version: (value: string) => `Version ${value}`,

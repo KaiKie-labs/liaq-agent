@@ -5,7 +5,7 @@ export const zhFirstRun: FirstRunCopy = {
     title: '设置 Liaq',
     resume: '继续设置',
     upgradeRequired:
-      '此机器上的 Liaq 需要更新才能进行无会话设置。请在该机器上运行 hermes update，重启 Liaq，然后重试。你的聊天保持不变。',
+      '此机器上的 Liaq 需要更新才能进行无会话设置。请在该机器上运行 liaq update，重启 Liaq，然后重试。你的聊天保持不变。',
     intro: '完成几项可选偏好设置后，即可正常聊天。设置过程不会创建对话。',
     appearance: '外观',
     model: '选择模型',

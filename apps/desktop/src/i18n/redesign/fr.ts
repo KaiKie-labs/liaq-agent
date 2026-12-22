@@ -26,7 +26,7 @@ export const frRedesign: RedesignOverlay = {
     },
     guide: {
       upgradeRequired:
-        'Liaq sur cette machine doit être mis à jour pour la configuration sans discussion. Sur cette machine, exécutez hermes update, redémarrez Liaq, puis réessayez. Vos discussions restent inchangées.'
+        'Liaq sur cette machine doit être mis à jour pour la configuration sans discussion. Sur cette machine, exécutez liaq update, redémarrez Liaq, puis réessayez. Vos discussions restent inchangées.'
     }
   },
   connectors: {

@@ -45,23 +45,23 @@ export const enBoot = {
     // Plain causes for a local backend boot failure (`classifyBootFailure`);
     // the raw output stays behind "Show recent logs".
     causes: {
-      exitedEarly: "Liaq' background service stopped right after starting.",
-      timedOut: "Liaq' background service didn't answer in time.",
+      exitedEarly: "Liaq's background service stopped right after starting.",
+      timedOut: "Liaq's background service didn't answer in time.",
       permission: "Liaq couldn't write to its data folder (permission problem).",
       diskFull: 'The disk is full, so Liaq could not start.',
       portInUse: 'Another program is using the network port Liaq needs.',
-      installMissing: "Part of Liaq' installation is missing. Choose Repair install to put it back."
+      installMissing: "Part of Liaq's installation is missing. Choose Repair install to put it back."
     },
     failure: {
       title: "Liaq couldn't start",
       description:
-        "Liaq' background service didn't come up. Try one of the recovery steps below. Nothing here deletes your chats or settings.",
+        "Liaq's background service didn't come up. Try one of the recovery steps below. Nothing here deletes your chats or settings.",
       details: 'Details',
       remoteTitle: 'Remote gateway sign-in required',
       remoteDescription:
         'Your remote gateway session has expired. Sign in again to reconnect. Nothing here deletes your chats or settings.',
       webappTitle: 'Sign in to Liaq',
-      webappDescription: 'Run hermes webapp on this computer to sign this browser in.',
+      webappDescription: 'Run liaq webapp on this computer to sign this browser in.',
       retry: 'Retry',
       repairInstall: 'Repair install',
       useLocalGateway: 'Use local gateway',
@@ -107,14 +107,14 @@ export const enBoot = {
       since: time => `Waiting since ${time}`,
       lastChecked: time => `Last checked ${time}`,
       recoveryHint:
-        'This usually clears in a few minutes. If it does not: quit Liaq, end leftover git or hermes processes (or restart the computer), then open Liaq again.',
+        'This usually clears in a few minutes. If it does not: quit Liaq, end leftover git or liaq processes (or restart the computer), then open Liaq again.',
       checkAgain: 'Check again',
       quit: 'Quit Liaq',
       openLogs: 'Open logs',
       startAnyway: 'Start anyway…',
       confirmTitle: 'Start Liaq while the update still holds it?',
       confirmBody:
-        "The leftover update process may still be changing Liaq' files. Starting now can load a half-updated install, which may not work until you run the update again. Liaq records this choice in its log and leaves the update marker in place.",
+        "The leftover update process may still be changing Liaq's files. Starting now can load a half-updated install, which may not work until you run the update again. Liaq records this choice in its log and leaves the update marker in place.",
       confirmKeepWaiting: 'Keep waiting',
       confirmStart: 'Start anyway',
       startAnywayRefused: 'What holds the install changed before Liaq could start. Review it and try again.'

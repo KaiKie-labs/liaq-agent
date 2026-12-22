@@ -984,7 +984,7 @@ export const deRedesign: RedesignOverlay = {
   firstRun: {
     guide: {
       upgradeRequired:
-        'Liaq auf diesem Rechner benötigt ein Update für die Einrichtung ohne Chat. Führen Sie auf dem Rechner hermes update aus, starten Sie Liaq neu und versuchen Sie es erneut. Ihre Chats bleiben unverändert.'
+        'Liaq auf diesem Rechner benötigt ein Update für die Einrichtung ohne Chat. Führen Sie auf dem Rechner liaq update aus, starten Sie Liaq neu und versuchen Sie es erneut. Ihre Chats bleiben unverändert.'
     },
     intro: {
       greeting: 'Hallo, ich bin Ihr Agent.'

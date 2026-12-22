@@ -39,7 +39,7 @@ export const enRedesign: RedesignOverlay = {
     },
     guide: {
       upgradeRequired:
-        'Liaq on this machine needs an update for chatless setup. On that machine, run hermes update, restart Liaq, then retry. Your chats are unchanged.'
+        'Liaq on this machine needs an update for chatless setup. On that machine, run liaq update, restart Liaq, then retry. Your chats are unchanged.'
     }
   },
   connectors: {

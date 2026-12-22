@@ -5,7 +5,7 @@ export const deFirstRun: FirstRunCopy = {
     title: 'Liaq einrichten',
     resume: 'Einrichtung fortsetzen',
     upgradeRequired:
-      'Liaq auf diesem Rechner benötigt ein Update für die Einrichtung ohne Sitzung. Führen Sie auf dem Rechner hermes update aus, starten Sie Liaq neu und versuchen Sie es erneut. Ihre Chats bleiben unverändert.',
+      'Liaq auf diesem Rechner benötigt ein Update für die Einrichtung ohne Sitzung. Führen Sie auf dem Rechner liaq update aus, starten Sie Liaq neu und versuchen Sie es erneut. Ihre Chats bleiben unverändert.',
     intro:
       'Ein paar optionale Einstellungen, dann Ihr normaler Chat. Die Einrichtung erstellt niemals eine Unterhaltung.',
     appearance: 'Darstellung',

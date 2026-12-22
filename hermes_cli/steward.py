@@ -61,9 +61,9 @@ STEWARD_UPDATE_MESSAGES = {
 # pins a bionic CPython with no Android wheels, so a source sync would
 # build sdists on the phone. The APT package is the only supported shape.
 SOURCE_ON_TERMUX_UPDATE_MESSAGE = (
-    "✗ This Hermes is a source checkout running under Termux.\n"
+    "✗ This Liaq is a source checkout running under Termux.\n"
     "\n"
-    "Source installs are not supported on Termux — `hermes update` would\n"
+    "Source installs are not supported on Termux — `liaq update` would\n"
     "build Python packages on the device. Switch to the APT package:\n"
     "  pkg install hermes-agent"
 )
@@ -71,9 +71,9 @@ SOURCE_ON_TERMUX_UPDATE_COMMAND = "pkg install hermes-agent"
 
 
 _STEWARD_UPDATE_FALLBACK = (
-    "✗ This Hermes install is managed by {steward}.\n"
+    "✗ This Liaq install is managed by {steward}.\n"
     "\n"
-    "The tree has no git checkout, so `hermes update` cannot update it.\n"
+    "The tree has no git checkout, so `liaq update` cannot update it.\n"
     "Update it with the tool that installed it."
 )
 

@@ -5,7 +5,7 @@ export const frFirstRun: FirstRunCopy = {
     title: 'Configurer Liaq',
     resume: 'Reprendre la configuration',
     upgradeRequired:
-      'Liaq sur cet ordinateur doit être mis à jour pour la configuration sans session. Sur cet ordinateur, exécutez hermes update, redémarrez Liaq, puis réessayez. Vos conversations restent inchangées.',
+      'Liaq sur cet ordinateur doit être mis à jour pour la configuration sans session. Sur cet ordinateur, exécutez liaq update, redémarrez Liaq, puis réessayez. Vos conversations restent inchangées.',
     intro:
       'Quelques préférences facultatives, puis votre chat habituel. La configuration ne crée jamais de conversation.',
     appearance: 'Apparence',

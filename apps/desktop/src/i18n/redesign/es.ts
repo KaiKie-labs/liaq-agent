@@ -954,7 +954,7 @@ export const esRedesign: RedesignOverlay = {
   firstRun: {
     guide: {
       upgradeRequired:
-        'Liaq en esta máquina necesita una actualización para configurar sin chat. Ejecuta hermes update en esa máquina, reinicia Liaq y vuelve a intentarlo. Tus chats no han cambiado.'
+        'Liaq en esta máquina necesita una actualización para configurar sin chat. Ejecuta liaq update en esa máquina, reinicia Liaq y vuelve a intentarlo. Tus chats no han cambiado.'
     },
     intro: {
       greeting: 'Hola, soy tu agente.'

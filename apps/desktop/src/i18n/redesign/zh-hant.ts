@@ -945,7 +945,7 @@ export const zhHantRedesign: RedesignOverlay = {
   firstRun: {
     guide: {
       upgradeRequired:
-        '此機器上的 Liaq 需要更新才能進行無對話設定。請在該機器上執行 hermes update，重新啟動 Liaq，然後重試。你的對話保持不變。',
+        '此機器上的 Liaq 需要更新才能進行無對話設定。請在該機器上執行 liaq update，重新啟動 Liaq，然後重試。你的對話保持不變。',
       intro: '完成幾項可選的偏好設定後，即可開始正常對話。設定過程不會建立對話。'
     },
     intro: {

@@ -780,7 +780,7 @@ export const jaRedesign: RedesignOverlay = {
   firstRun: {
     guide: {
       upgradeRequired:
-        'チャットなしのセットアップには、このマシン上の Liaq の更新が必要です。そのマシンで hermes update を実行し、Liaq を再起動してから再試行してください。チャットは変更されません。'
+        'チャットなしのセットアップには、このマシン上の Liaq の更新が必要です。そのマシンで liaq update を実行し、Liaq を再起動してから再試行してください。チャットは変更されません。'
     },
     intro: {
       greeting: 'こんにちは、あなたのエージェントです。'
