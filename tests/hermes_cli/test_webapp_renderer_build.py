@@ -172,6 +172,10 @@ def test_launch_rebuilds_only_stale_or_forced_renderers(tmp_path: Path, monkeypa
 
     dist = webapp.prepare_webapp_renderer(tmp_path)
     assert dist == tmp_path / "apps" / "desktop" / "dist-webapp"
+    # Regression: the gateway Webapp serves the Desktop workspace renderer,
+    # never the legacy `web/` dashboard bundle (which the previous rebrand only
+    # touched, leaving the actual gateway Webapp still Hermes-branded).
+    assert "web" not in dist.parts
     assert builds == []
     webapp.prepare_webapp_renderer(tmp_path, force=True, explicit=True)
     receipt_current = False

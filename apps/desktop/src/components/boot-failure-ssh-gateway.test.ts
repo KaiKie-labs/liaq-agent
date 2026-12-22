@@ -140,7 +140,7 @@ describe('a gateway socket failure on an SSH connection', () => {
   })
 
   it.each([
-    'Hermes gateway is not connected',
+    'Liaq gateway is not connected',
     'Could not connect to Hermes gateway (no WebSocket open within 15000 ms)',
     'Timed out minting the gateway WebSocket URL'
   ])('%s: keeps its own words', message => {
@@ -151,7 +151,7 @@ describe('a gateway socket failure on an SSH connection', () => {
   it('a dial that never opened fails as not connected, kept as is', async () => {
     const message = await readinessFailure(gate => gate.fail())
 
-    expect(sshBootFailureHeadline(ssh, message, copy)).toBe('Hermes gateway is not connected')
+    expect(sshBootFailureHeadline(ssh, message, copy)).toBe('Liaq gateway is not connected')
   })
 
   it.each([

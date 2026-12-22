@@ -248,7 +248,7 @@ describe('Desktop MCP client callback lifecycle', () => {
     setApiRequestConnection('remote-gateway')
 
     await expect(completeMcpDesktopOAuth({ serverName: 'reports', sleep: async () => {} })).rejects.toThrow(
-      'Update Hermes Desktop to support MCP OAuth callbacks.'
+      'Update Liaq Desktop to support MCP OAuth callbacks.'
     )
 
     document.documentElement.dataset.hermesDesktopHost = 'browser'

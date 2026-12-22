@@ -25,7 +25,7 @@ function bridge() {
   const desktop = typeof window === 'undefined' ? undefined : window.hermesDesktop
 
   if (!desktop?.api) {
-    throw new Error('Hermes desktop bridge unavailable')
+    throw new Error('Liaq desktop bridge unavailable')
   }
 
   return desktop

@@ -31,7 +31,7 @@ export class McpOAuthCancelled extends Error {
 }
 
 const defaultSleep = (milliseconds: number) => new Promise<void>(resolve => window.setTimeout(resolve, milliseconds))
-const UPDATE_BACKEND = 'Update the Hermes backend to support Desktop MCP OAuth callbacks.'
+const UPDATE_BACKEND = 'Update the Liaq backend to support Desktop MCP OAuth callbacks.'
 
 export function pinnedCallbackOnBackendHost(serverName: string, redirectUri: string | null, profile?: string): string {
   const flag = profile && profile !== 'default' ? `--profile ${profile} ` : ''
@@ -85,8 +85,8 @@ export function isLoopbackCallbackUri(redirectUri: string | null): boolean {
 
 function missingMcpBridgeMessage(): string {
   return hostHas('webappCopy')
-    ? 'MCP sign-in from a browser on another device is not supported yet. Open Hermes on the computer that runs it, or use the desktop app.'
-    : 'Update Hermes Desktop to support MCP OAuth callbacks.'
+    ? 'MCP sign-in from a browser on another device is not supported yet. Open Liaq on the computer that runs it, or use the desktop app.'
+    : 'Update Liaq Desktop to support MCP OAuth callbacks.'
 }
 
 /** Remote gateways require the Desktop callback bridge. An explicitly local

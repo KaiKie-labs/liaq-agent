@@ -1951,7 +1951,7 @@ export const esOverrides = {
       savedTitle: 'Ajustes del gateway guardados',
       restartingMessage: 'Liaq Desktop se reconectará con los ajustes guardados.',
       savedMessage: 'Guardado para el próximo reinicio.',
-      connectedTo: (baseUrl, version) => `Conectado a ${baseUrl}${version ? ` · Hermes ${version}` : ''}`,
+      connectedTo: (baseUrl, version) => `Conectado a ${baseUrl}${version ? ` · Liaq ${version}` : ''}`,
       reachableTitle: 'Gateway remoto accesible',
       signedOutTitle: 'Sesión cerrada',
       signedOutMessage: 'Se borró la sesión del gateway remoto.',
