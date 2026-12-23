@@ -1,39 +1,34 @@
 import { cn } from '@/lib/utils'
 
-import { LIAQ_LOGO_PATH, LIAQ_LOGO_STROKE, LIAQ_LOGO_VIEWBOX } from './liaq-logo-path'
-
-// The Liaq brand mark: a custom-drawn cursive L rendered as a vector stroke. It is
-// not the old ASCII "LIAQ" wordmark and not the Unicode `𝕷` glyph (which is missing
-// from common monospace fonts and tofues in terminals). The geometry lives in
-// liaq-logo-path.ts and is shared with the favicon and desktop icons.
+// The Liaq brand mark: the supplied 1024 artwork, served verbatim from
+// public/liaq-logo.svg. It is the single source of truth for the mark; the
+// raster icons and favicons are generated from that same file.
 //
-// The mark uses `currentColor`, so it inherits the surrounding text colour and stays
-// legible on both light and dark surfaces without a second asset.
+// The artwork is self-contained (white ground, black mark) so it reads on both
+// light and dark surfaces without a second asset or a colour override.
+// The white ground is the artwork's own surface; it is presented in a
+// consistent squircle (22% radius) so the mark never appears as a sharp square.
+
+const SURFACE_RADIUS = '22%'
 
 interface LiaqLogoProps {
   className?: string;
-  /** Optional pixel height. When omitted the mark sizes to its container via className. */
+  /** Optional pixel size. When omitted the mark sizes to its container via className. */
   fontSize?: number;
 }
 
 export function LiaqLogo({ className, fontSize }: LiaqLogoProps) {
   return (
-    <svg
+    <img
+      alt=""
       aria-hidden="true"
-      className={cn('block', className)}
-      focusable="false"
-      preserveAspectRatio="xMidYMid meet"
-      style={fontSize != null ? { height: fontSize, width: 'auto' } : undefined}
-      viewBox={LIAQ_LOGO_VIEWBOX}
-    >
-      <path
-        d={LIAQ_LOGO_PATH}
-        fill="none"
-        stroke="currentColor"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth={LIAQ_LOGO_STROKE}
-      />
-    </svg>
+      className={cn('block h-auto w-auto select-none', className)}
+      draggable={false}
+      src="/liaq-logo.svg"
+      style={{
+        ...(fontSize != null ? { width: fontSize, height: fontSize } : null),
+        borderRadius: SURFACE_RADIUS,
+      }}
+    />
   )
 }

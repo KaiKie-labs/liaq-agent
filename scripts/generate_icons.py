@@ -70,14 +70,13 @@ Outputs (99 files):
   apps/desktop/assets/appx/Square44x44Logo.targetsize-N[_altform-(light)unplated].png
                                                       taskbar/Start bitmaps 16..256; unplated = dark tile
   apps/desktop/public/apple-touch-icon.png            1024x1024 squircle
-  apps/desktop/public/nous-girl.png                   256x256 squircle, black girl (light mark)
-  apps/desktop/public/nous-girl-dark.png              256x256 squircle, white girl (dark mark)
+  apps/desktop/public/liaq-logo.svg                   the supplied Liaq artwork (source of truth)
   apps/bootstrap-installer/src-tauri/icons/32x32.png       32x32
   apps/bootstrap-installer/src-tauri/icons/128x128.png     128x128
   apps/bootstrap-installer/src-tauri/icons/128x128@2x.png  256x256
   apps/bootstrap-installer/src-tauri/icons/icon.ico        16,32,64,128,256
   apps/bootstrap-installer/src-tauri/icons/icon.icns       16..1024
-  apps/bootstrap-installer/public/nous-girl.png   256x256 squircle mark (light)
+  apps/bootstrap-installer/public/liaq-logo.svg    the supplied Liaq artwork
   apps/docs/public/img/logo.png                     1772x1799 girl alone, transparent (light)
   apps/docs/public/img/logo-dark.png                1772x1799 girl alone, transparent (dark)
   apps/docs/public/img/nous-logo.png                150x150 on white (opaque)
@@ -103,7 +102,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from defusedxml import ElementTree as SafeET
-from PIL import IcnsImagePlugin, IcoImagePlugin, Image
+from PIL import IcnsImagePlugin, IcoImagePlugin, Image, ImageDraw
 
 try:
     import resvg_py
@@ -175,7 +174,7 @@ APPX_LOGOS: dict[str, int | tuple[int, int]] = {
 # Theme-qualified taskbar forms: (qualifier suffix, render kind). Dark theme
 # gets the dark tile like macOS dark mode does; the unqualified file stays the
 # light tile for hosts that ignore qualifiers.
-APPX_ALTFORMS = (("", "png"), ("_altform-unplated", "png_dark"), ("_altform-lightunplated", "png"))
+APPX_ALTFORMS = (("", "liaq_png"), ("_altform-unplated", "liaq_png"), ("_altform-lightunplated", "liaq_png"))
 
 
 def appx_scaled(base: int, scale: int) -> int:
@@ -191,12 +190,12 @@ def appx_targets() -> list[tuple[str, str, object]]:
             if isinstance(base, tuple):
                 w, h = base
                 arg: object = (appx_scaled(w, scale), appx_scaled(h, scale), appx_scaled(100, scale))
-                targets.append((f"{APPX_DIR}/{name}{qualifier}.png", "wide", arg))
+                targets.append((f"{APPX_DIR}/{name}{qualifier}.png", "liaq_wide", arg))
             else:
-                targets.append((f"{APPX_DIR}/{name}{qualifier}.png", "png", appx_scaled(base, scale)))
-    for size in APPX_TARGET_SIZES:
-        for suffix, kind in APPX_ALTFORMS:
-            targets.append((f"{APPX_DIR}/Square44x44Logo.targetsize-{size}{suffix}.png", kind, size))
+                targets.append((f"{APPX_DIR}/{name}{qualifier}.png", "liaq_png", appx_scaled(base, scale)))
+        for size in APPX_TARGET_SIZES:
+            for suffix, kind in APPX_ALTFORMS:
+                targets.append((f"{APPX_DIR}/Square44x44Logo.targetsize-{size}{suffix}.png", kind, size))
     return targets
 
 
@@ -206,7 +205,7 @@ APPX_TARGETS = appx_targets()
 def _appx_check_sizes() -> dict[str, tuple[str, tuple[int, int]]]:
     sizes: dict[str, tuple[str, tuple[int, int]]] = {}
     for rel, kind, arg in APPX_TARGETS:
-        if kind == "wide":
+        if kind == "liaq_wide":
             w, h, _tile = arg  # type: ignore[misc]
             sizes[rel] = ("PNG", (w, h))
         else:
@@ -229,12 +228,9 @@ CHECK_SIZES: dict[str, tuple[str, tuple[int, int]]] = {
     "apps/desktop/assets/icon.icon/Assets/art-light.png": ("PNG", (1024, 1024)),
     "apps/desktop/assets/icon.icon/Assets/art-dark.png": ("PNG", (1024, 1024)),
     "apps/desktop/public/apple-touch-icon.png": ("PNG", (1024, 1024)),
-    "apps/desktop/public/nous-girl.png": ("PNG", (256, 256)),
-    "apps/desktop/public/nous-girl-dark.png": ("PNG", (256, 256)),
     "apps/bootstrap-installer/src-tauri/icons/32x32.png": ("PNG", (32, 32)),
     "apps/bootstrap-installer/src-tauri/icons/128x128.png": ("PNG", (128, 128)),
     "apps/bootstrap-installer/src-tauri/icons/128x128@2x.png": ("PNG", (256, 256)),
-    "apps/bootstrap-installer/public/nous-girl.png": ("PNG", (256, 256)),
     "apps/docs/public/img/logo.png": ("PNG", (1772, 1799)),
     "apps/docs/public/img/logo-dark.png": ("PNG", (1772, 1799)),
     "apps/docs/public/img/nous-logo.png": ("PNG", (150, 150)),
@@ -248,39 +244,36 @@ CHECK_SIZES: dict[str, tuple[str, tuple[int, int]]] = {
 TARGETS: list[tuple[str, str, object]] = [
     ("assets/icon-master.svg", "svg", None),
     ("assets/icon-master-dark.svg", "svg_dark", None),
-    ("apps/desktop/assets/icon.png", "png", 1024),
-    ("apps/desktop/assets/icon.ico", "ico", [16, 24, 32, 48, 64, 128, 256]),
-    ("apps/desktop/assets/icon.icns", "icns", None),
-    ("apps/desktop/assets/icon-dark.png", "png_dark", 1024),
-    ("apps/desktop/assets/icon-dark.ico", "ico_dark", [16, 24, 32, 48, 64, 128, 256]),
-    ("apps/desktop/assets/icon-dark.icns", "icns_dark", None),
+    ("apps/desktop/assets/icon.png", "liaq_png", 1024),
+    ("apps/desktop/assets/icon.ico", "liaq_ico", [16, 24, 32, 48, 64, 128, 256]),
+    ("apps/desktop/assets/icon.icns", "liaq_icns", None),
+    ("apps/desktop/assets/icon-dark.png", "liaq_png", 1024),
+    ("apps/desktop/assets/icon-dark.ico", "liaq_ico", [16, 24, 32, 48, 64, 128, 256]),
+    ("apps/desktop/assets/icon-dark.icns", "liaq_icns", None),
     # The DMG volume icon: our own drive artwork with the girl on its face,
     # one artwork for light and dark (volume icons have no appearance variants).
     ("apps/desktop/packaging/dmg-volume.icns", "icns_from_png", "assets/dmg-volume.png"),
-    ("apps/desktop/assets/icon.icon/icon.json", "icon_manifest", None),
+    ("apps/desktop/assets/icon.icon/icon.json", "liaq_manifest", None),
     *([("apps/desktop/assets/icon.icon/Assets/border-light.png", "icon_border", "#000000"),
        ("apps/desktop/assets/icon.icon/Assets/border-dark.png", "icon_border", "#ffffff")] if BORDER_ENABLED else []),
-    ("apps/desktop/assets/icon.icon/Assets/art-light.png", "icon_art", "black"),
-    ("apps/desktop/assets/icon.icon/Assets/art-dark.png", "icon_art", "white"),
-    ("apps/desktop/assets/icon.icon/Assets/mono.png", "icon_mono", None),
+    ("apps/desktop/assets/icon.icon/Assets/art-light.png", "liaq_icon_art", None),
+    ("apps/desktop/assets/icon.icon/Assets/art-dark.png", "liaq_icon_art", None),
+    ("apps/desktop/assets/icon.icon/Assets/mono.png", "liaq_icon_mono", None),
     *APPX_TARGETS,
-    ("apps/desktop/public/apple-touch-icon.png", "png", 1024),
-    # The dev-run Dock icon (app.dock.setIcon): same mac grid as the icns.
-    ("apps/desktop/assets/icon-mac.png", "png_mac", 1024),
-    ("apps/desktop/public/nous-girl.png", "girl_light", 256),
-    ("apps/desktop/public/nous-girl-dark.png", "girl_dark", 256),
-    ("apps/bootstrap-installer/src-tauri/icons/32x32.png", "png", 32),
-    ("apps/bootstrap-installer/src-tauri/icons/128x128.png", "png", 128),
-    ("apps/bootstrap-installer/src-tauri/icons/128x128@2x.png", "png", 256),
-    ("apps/bootstrap-installer/src-tauri/icons/icon.ico", "ico", [16, 32, 64, 128, 256]),
-    ("apps/bootstrap-installer/src-tauri/icons/icon.icns", "icns", None),
+    ("apps/desktop/public/apple-touch-icon.png", "liaq_png", 1024),
+    # The dev-run Dock icon (app.dock.setIcon): same artwork as the .icns.
+    ("apps/desktop/assets/icon-mac.png", "liaq_png", 1024),
+    ("apps/bootstrap-installer/src-tauri/icons/32x32.png", "liaq_png", 32),
+    ("apps/bootstrap-installer/src-tauri/icons/128x128.png", "liaq_png", 128),
+    ("apps/bootstrap-installer/src-tauri/icons/128x128@2x.png", "liaq_png", 256),
+    ("apps/bootstrap-installer/src-tauri/icons/icon.ico", "liaq_ico", [16, 32, 64, 128, 256]),
+    ("apps/bootstrap-installer/src-tauri/icons/icon.icns", "liaq_icns", None),
     # Tauri's bundler compiles an Icon Composer package from `bundle.icon`
     # (actool >= 26) into Assets.car; the unbranded twin of the desktop package.
-    ("apps/bootstrap-installer/src-tauri/icons/icon.icon/icon.json", "icon_manifest", None),
-    ("apps/bootstrap-installer/src-tauri/icons/icon.icon/Assets/art-light.png", "icon_art", "black"),
-    ("apps/bootstrap-installer/src-tauri/icons/icon.icon/Assets/art-dark.png", "icon_art", "white"),
-    ("apps/bootstrap-installer/src-tauri/icons/icon.icon/Assets/mono.png", "icon_mono", None),
-    ("apps/bootstrap-installer/public/nous-girl.png", "girl_light", 256),
+    ("apps/bootstrap-installer/src-tauri/icons/icon.icon/icon.json", "liaq_manifest", None),
+    ("apps/bootstrap-installer/src-tauri/icons/icon.icon/Assets/art-light.png", "liaq_icon_art", None),
+    ("apps/bootstrap-installer/src-tauri/icons/icon.icon/Assets/art-dark.png", "liaq_icon_art", None),
+    ("apps/bootstrap-installer/src-tauri/icons/icon.icon/Assets/mono.png", "liaq_icon_mono", None),
     ("apps/docs/public/img/logo.png", "logo", None),
     ("apps/docs/public/img/logo-dark.png", "logo_dark", None),
     ("apps/docs/public/img/nous-logo.png", "png_white", 150),
@@ -290,7 +283,7 @@ TARGETS: list[tuple[str, str, object]] = [
     ("apps/docs/public/img/apple-touch-icon.png", "png", 180),
     ("apps/docs/public/img/favicon.ico", "ico", [16, 32, 48]),
     ("apps/docs/public/img/favicon.svg", "svg_copy", None),
-    ("web/public/favicon.ico", "ico", [16, 32, 48]),
+    ("web/public/favicon.ico", "liaq_ico", [16, 32, 48]),
 ]
 
 # ─── girl art extraction ────────────────────────────────────────────────────
@@ -732,6 +725,47 @@ def icon_manifest(art: IconArt) -> str:
     return json.dumps(manifest, indent=2) + "\n"
 
 
+def liaq_icon_manifest() -> str:
+    """Icon Composer manifest for the supplied Liaq artwork.
+
+    The artwork is its own opaque plate (white ground), so the fill is white
+    for both appearances and the art layers carry the exact supplied paths.
+    """
+    def layer(name: str) -> dict:
+        return {
+            "name": name,
+            "image-name-specializations": [
+                {"value": f"{name}-light.png"},
+                {"appearance": "dark", "value": f"{name}-dark.png"},
+            ],
+            "glass": False,
+            "hidden-specializations": [{"value": False}, {"appearance": "tinted", "value": True}],
+        }
+
+    mono = {
+        "name": "mono",
+        "image-name": "mono.png",
+        "glass": True,
+        "hidden-specializations": [{"value": True}, {"appearance": "tinted", "value": False}],
+    }
+    manifest = {
+        "fill-specializations": [
+            {"value": {"solid": icon_color("#ffffff")}},
+            {"appearance": "dark", "value": {"solid": icon_color("#ffffff")}},
+        ],
+        "groups": [{
+            "lighting": "individual",
+            "specular": False,
+            "translucency": {"enabled": False, "value": 0},
+            "shadow": {"kind": "none", "opacity": 0},
+            "blur-material": None,
+            "layers": [layer("art"), mono],
+        }],
+        "supported-platforms": {"squares": "shared"},
+    }
+    return json.dumps(manifest, indent=2) + "\n"
+
+
 # ─── rendering ──────────────────────────────────────────────────────────────
 
 def render(master: str, size: int, *, background: str | None = None) -> Image.Image:
@@ -789,6 +823,31 @@ def build_logo_image(art: IconArt, dark: bool = False) -> Image.Image:
     W, H = 1772, 1799
     svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}">\n  {girl_layer(art, "white" if dark else "black", (0, 0, W, H))}\n</svg>\n'
     return render_svg(svg, (W, H))
+
+
+LIAQ_MASTER = Path(__file__).resolve().parent.parent / "apps/desktop/public/liaq-logo.svg"
+
+
+def liaq_master() -> str:
+    """The supplied Liaq artwork, byte for byte, as a 1024 square SVG."""
+    return LIAQ_MASTER.read_text(encoding="utf-8")
+
+
+LIAQ_SQUIRLE_RADIUS = 0.22
+
+
+def liaq_rounded(size: int) -> Image.Image:
+    """Platform squircle alpha for a square icon (transparent corners)."""
+    mask = Image.new("L", (size, size), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, size - 1, size - 1), radius=round(size * LIAQ_SQUIRLE_RADIUS), fill=255)
+    return mask
+
+
+def liaq_app_image(size: int) -> Image.Image:
+    """The supplied artwork on the platform squircle, corners transparent."""
+    img = render(liaq_master(), size)
+    img.putalpha(liaq_rounded(size))
+    return img
 
 
 def target_bytes(art: IconArt, kind: str, arg: object) -> bytes:
@@ -850,6 +909,26 @@ def target_bytes(art: IconArt, kind: str, arg: object) -> bytes:
         build_logo_image(art, dark=False).save(buf, "PNG")
     elif kind == "logo_dark":
         build_logo_image(art, dark=True).save(buf, "PNG")
+    elif kind == "liaq_svg_copy":
+        return liaq_master().encode("utf-8")
+    elif kind == "liaq_png":
+        save_png(liaq_app_image(arg), buf)
+    elif kind == "liaq_ico":
+        img = liaq_app_image(max(arg))
+        img.save(buf, format="ICO", sizes=[(s, s) for s in arg])
+    elif kind == "liaq_icns":
+        img = liaq_app_image(1024)
+        frames = [img.resize((s, s), Image.LANCZOS) for s in (16, 32, 64, 128, 256, 512, 1024)]
+        img.save(buf, format="ICNS", append_images=frames[1:])
+    elif kind in ("liaq_icon_art", "liaq_icon_mono"):
+        save_png(render(liaq_master(), 1024), buf)
+    elif kind == "liaq_wide":
+        w, h, tile = arg
+        canvas = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        paste_centered(canvas, liaq_app_image(tile))
+        canvas.save(buf, "PNG")
+    elif kind == "liaq_manifest":
+        return liaq_icon_manifest().encode("utf-8")
     else:
         raise ValueError(f"unknown kind {kind!r}")
     return buf.getvalue()
@@ -871,7 +950,7 @@ def build_art(source: Path) -> tuple[IconArt, IconArt]:
     return art, art
 
 
-TEXT_KINDS = frozenset({"svg", "svg_dark", "svg_copy", "icon_manifest"})
+TEXT_KINDS = frozenset({"svg", "svg_dark", "svg_copy", "icon_manifest", "liaq_manifest"})
 
 
 def decoded_frames(data: bytes) -> list[tuple]:
@@ -926,7 +1005,7 @@ def cmd_write(source: Path, out: Path) -> int:
     for rel, kind, arg in TARGETS:
         path = out / rel
         try:
-            if kind in ("svg", "svg_dark", "svg_copy", "icon_manifest"):
+            if kind in ("svg", "svg_dark", "svg_copy", "icon_manifest", "liaq_manifest"):
                 print(f"  {rel}: {path.stat().st_size} bytes {'JSON' if kind == 'icon_manifest' else 'SVG'}")
                 continue
             im = Image.open(path)
@@ -982,8 +1061,6 @@ def cmd_check(source: Path, out: Path) -> int:
     for rel in (
         "apps/desktop/assets/icon.png",
         "apps/desktop/assets/icon-dark.png",
-        "apps/desktop/public/nous-girl.png",
-        "apps/desktop/public/nous-girl-dark.png",
         "apps/desktop/public/apple-touch-icon.png",
     ):
         path = out / rel

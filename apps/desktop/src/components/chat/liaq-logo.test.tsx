@@ -2,54 +2,38 @@ import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { LiaqLogo } from './liaq-logo'
-import { LIAQ_LOGO_PATH, LIAQ_LOGO_STROKE, LIAQ_LOGO_VIEWBOX } from './liaq-logo-path'
 
 afterEach(() => {
   cleanup()
 })
 
 describe('LiaqLogo', () => {
-  it('renders the custom cursive-L vector path (not the ASCII wordmark)', () => {
+  it('renders the supplied SVG asset (not the ASCII wordmark or a redrawn path)', () => {
     const { container } = render(<LiaqLogo />)
 
-    const svg = container.querySelector('svg')
-    expect(svg).not.toBeNull()
-    expect(svg!.getAttribute('viewBox')).toBe(LIAQ_LOGO_VIEWBOX)
-
-    const path = container.querySelector('path')
-    expect(path).not.toBeNull()
-    expect(path!.getAttribute('d')).toBe(LIAQ_LOGO_PATH)
-    // Monoline stroke, currentColor (theme-aware), round caps/joins.
-    expect(path!.getAttribute('stroke')).toBe('currentColor')
-    expect(path!.getAttribute('stroke-width')).toBe(String(LIAQ_LOGO_STROKE))
-    expect(path!.getAttribute('stroke-linecap')).toBe('round')
-    expect(path!.getAttribute('stroke-linejoin')).toBe('round')
-    expect(path!.getAttribute('fill')).toBe('none')
+    const logo = container.querySelector('img')
+    expect(logo).not.toBeNull()
+    expect(logo!.getAttribute('src')).toBe('/liaq-logo.svg')
+    expect(logo!.getAttribute('alt')).toBe('')
+    expect(logo!.getAttribute('aria-hidden')).toBe('true')
+    expect(logo!.style.borderRadius).toBe('22%')
+    expect(container.querySelector('path')).toBeNull()
+    expect(container.textContent ?? '').not.toContain('██')
   })
 
-  it('does not render the old ASCII wordmark or any Hermes branding', () => {
-    const { container } = render(<LiaqLogo />)
-    const text = container.textContent ?? ''
-
-    expect(text).not.toContain('██')
-    expect(text).not.toContain('Hermes')
-    expect(container.querySelector('.brand-wing')).toBeNull()
-    expect(container.querySelector('[aria-label="Hermes Agent"]')).toBeNull()
-  })
-
-  it('sizes to a pixel height when fontSize is provided, preserving aspect', () => {
+  it('sizes to a pixel size when fontSize is provided', () => {
     const { container } = render(<LiaqLogo fontSize={32} />)
-    const svg = container.querySelector('svg')!
+    const logo = container.querySelector('img')!
 
-    expect(svg.style.height).toBe('32px')
-    expect(svg.style.width).toBe('auto')
+    expect(logo.style.width).toBe('32px')
+    expect(logo.style.height).toBe('32px')
   })
 
   it('honours a sizing class when fontSize is omitted', () => {
     const { container } = render(<LiaqLogo className="h-16 w-16" />)
-    const svg = container.querySelector('svg')!
+    const logo = container.querySelector('img')!
 
-    expect(svg.classList.contains('h-16')).toBe(true)
-    expect(svg.classList.contains('w-16')).toBe(true)
+    expect(logo.classList.contains('h-16')).toBe(true)
+    expect(logo.classList.contains('w-16')).toBe(true)
   })
 })

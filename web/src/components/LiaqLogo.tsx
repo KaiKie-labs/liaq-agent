@@ -1,58 +1,37 @@
 import { cn } from "@/lib/utils";
 
-// The Liaq wordmark, preserved exactly as supplied artwork. Rendered with the
-// exact per-row gradient from the Liaq terminal CLI skin (banner_title #86B9FF
-// -> banner_dim #5A6A7A): one solid colour per row, matching the CLI's paint.
-const LIAQ_ROWS = [
-  "██╗     ██╗ █████╗  ██████╗",
-  "██║     ██║██╔══██╗██╔═══██╗",
-  "██║     ██║███████║██║   ██║",
-  "██║     ██║██╔══██║██║▄▄ ██║",
-  "███████╗██║██║  ██║╚██████╔╝",
-  "╚══════╝╚═╝╚═╝  ╚═╝ ╚══▀▀═╝",
-] as const;
+// The Liaq brand mark: the supplied 1024 artwork, served verbatim from
+// public/liaq-logo.svg. It is the single source of truth for the mark; the
+// favicon and PWA icons are generated from that same file.
+// The artwork is self-contained (white ground, black mark) so it reads on both
+// light and dark surfaces without a second asset or a colour override.
+// The white ground is the artwork's own surface; it is presented in a
+// consistent squircle (22% radius) so the mark never appears as a sharp square.
 
-// Per-row colours from the Liaq CLI skin, top -> bottom.
-const LIAQ_GRADIENT = [
-  "#86B9FF",
-  "#7DA9E4",
-  "#7499CA",
-  "#6C8AAF",
-  "#637A95",
-  "#5A6A7A",
-] as const;
+const SURFACE_RADIUS = '22%'
 
-interface LiaqLogoProps {
+interface LiaqLogoProps extends Omit<React.ImgHTMLAttributes<HTMLImageElement>, "src" | "alt"> {
   className?: string;
-  /** Font size in px for each row. Default small enough for the sidebar header. */
+  /** Optional pixel size. When omitted the mark sizes to its container via className. */
   fontSize?: number;
+  /** Accessible name. Omit for a decorative mark (the default). */
+  label?: string;
 }
 
-export function LiaqLogo({ className, fontSize = 11 }: LiaqLogoProps) {
+export function LiaqLogo({ className, fontSize, label, style, ...rest }: LiaqLogoProps) {
   return (
-    <span
-      className={cn(
-        "font-mono leading-none text-[10px]",
-        className,
-      )}
+    <img
+      src="/liaq-logo.svg"
+      alt={label ?? ""}
+      aria-hidden={label ? undefined : true}
+      className={cn("block h-auto w-auto select-none", className)}
       style={{
-        display: "inline-block",
-        lineHeight: 1,
+        ...(fontSize != null ? { width: fontSize, height: fontSize } : null),
+        borderRadius: SURFACE_RADIUS,
+        ...style,
       }}
-    >
-      {LIAQ_ROWS.map((row, i) => (
-        <span
-          key={i}
-          style={{
-            color: LIAQ_GRADIENT[i],
-            fontSize: `${fontSize}px`,
-            display: "block",
-            lineHeight: 1,
-          }}
-        >
-          {row}
-        </span>
-      ))}
-    </span>
+      draggable={false}
+      {...rest}
+    />
   );
 }

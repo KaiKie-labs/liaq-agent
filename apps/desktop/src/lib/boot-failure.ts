@@ -54,11 +54,9 @@ export function readBootPalette(): BootPalette | null {
 /** The Liaq banner as six monospace lines, restated inline because the app's
  *  stylesheet may be what failed to load. Drawn without the CLI gradient (no
  *  CSS assumed) so it survives a boot failure; the notice below stands on its
- *  own even if this is empty. Uses the same custom cursive-L vector mark as the
- *  app (liaq-logo-path.ts) so a boot failure never shows the retired ASCII wordmark.
- *  The path is inlined here to keep this module self-contained / dependency-free. */
-const LIAQ_MARK_PATH = 'M 20 14 C 25 15 28 20 29 27 C 31 44 32 62 33 75 C 34 83 42 87 54 87 L 71 86 C 77 86 80 82 79 76'
-
+ *  own even if this is empty. The mark is the supplied artwork served from
+ *  public/liaq-logo.svg, so a boot failure never shows the retired ASCII
+ *  wordmark or a second, hand-drawn geometry. */
 function liaqBanner(): HTMLElement {
   const banner = document.createElement('div')
   Object.assign(banner.style, {
@@ -70,20 +68,20 @@ function liaqBanner(): HTMLElement {
     margin: '0 0 24px',
     textAlign: 'center'
   })
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-  svg.setAttribute('viewBox', '0 0 100 100')
-  svg.setAttribute('width', '168')
-  svg.setAttribute('height', '168')
-  svg.setAttribute('aria-hidden', 'true')
-  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
-  path.setAttribute('d', LIAQ_MARK_PATH)
-  path.setAttribute('fill', 'none')
-  path.setAttribute('stroke', '#86B9FF')
-  path.setAttribute('stroke-width', '14')
-  path.setAttribute('stroke-linecap', 'round')
-  path.setAttribute('stroke-linejoin', 'round')
-  svg.append(path)
-  banner.append(svg)
+  const logo = document.createElement('img')
+  logo.src = '/liaq-logo.svg'
+  logo.alt = ''
+  logo.width = 168
+  logo.height = 168
+  logo.style.display = 'block'
+  logo.style.margin = '0 auto'
+  logo.style.width = '168px'
+  logo.style.height = '168px'
+  logo.style.aspectRatio = '1 / 1'
+  logo.style.objectFit = 'contain'
+  logo.style.borderRadius = '22%'
+  logo.setAttribute('aria-hidden', 'true')
+  banner.append(logo)
   return banner
 }
 
