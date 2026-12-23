@@ -59,6 +59,8 @@ import {
 import { Button } from "@nous-research/ui/ui/components/button";
 import { SelectionSwitcher } from "@nous-research/ui/ui/components/selection-switcher";
 import { Spinner } from "@nous-research/ui/ui/components/spinner";
+import { Checkbox } from "@nous-research/ui/ui/components/checkbox";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@nous-research/ui/ui/components/dialog";
 import { Typography } from "@nous-research/ui/ui/components/typography/index";
 import { ConfirmDialog } from "@nous-research/ui/ui/components/confirm-dialog";
 import { cn } from "@/lib/utils";
@@ -72,7 +74,6 @@ import { PageHeaderProvider } from "@/contexts/PageHeaderProvider";
 import { useProfileScope } from "@/contexts/useProfileScope";
 import { ProfileSwitcher } from "@/components/ProfileSwitcher";
 import { ShellNotices } from "@/components/ShellNotices";
-import { LiaqLogo } from "@/components/LiaqLogo";
 import { useSystemActions } from "@/contexts/useSystemActions";
 import type { SystemAction } from "@/contexts/system-actions-context";
 // Route pages are lazy-loaded so the initial dashboard shell does not pay for
@@ -612,10 +613,6 @@ export default function App() {
                 )}
               >
                 <PluginSlot name="header-left" />
-
-                <Typography className="font-bold text-[1.125rem] leading-[0.95] tracking-[0.0525rem] text-midground uppercase">
-                  <LiaqLogo fontSize={9} label="Liaq" />
-                </Typography>
               </div>
 
               <Button
@@ -957,6 +954,7 @@ function SidebarSystemActions({
   const [updateConfirmInfo, setUpdateConfirmInfo] =
     useState<UpdateCheckResponse | null>(null);
   const [updateConfirmChecking, setUpdateConfirmChecking] = useState(false);
+  const [updateForce, setUpdateForce] = useState(false);
 
   useEffect(() => {
     if (!updateConfirmOpen) {
@@ -1037,7 +1035,8 @@ function SidebarSystemActions({
 
   const confirmUpdate = () => {
     setUpdateConfirmOpen(false);
-    void runAction("update");
+    void runAction("update", { force: updateForce });
+    setUpdateForce(false);
     navigate("/sessions");
     onNavigate();
   };
@@ -1103,18 +1102,52 @@ function SidebarSystemActions({
       }
     />
 
-    <ConfirmDialog
-      cancelLabel={t.common.cancel}
-      confirmLabel={t.status.updateHermesConfirmNow ?? "Update now"}
-      description={
-        updateConfirmChecking ? t.common.loading : updateConfirmDescription
-      }
-      loading={pendingAction === "update" || updateConfirmChecking}
-      onCancel={() => setUpdateConfirmOpen(false)}
-      onConfirm={confirmUpdate}
-      open={updateConfirmOpen}
-      title={t.status.updateHermesConfirmTitle ?? `${t.status.updateHermes}?`}
-    />
+    {updateConfirmOpen && (
+      <Dialog open={updateConfirmOpen} onOpenChange={(open) => { if (!open) { setUpdateConfirmOpen(false); setUpdateForce(false); } }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t.status.updateHermesConfirmTitle ?? `${t.status.updateHermes}?`}</DialogTitle>
+            <DialogDescription>
+              {updateConfirmChecking ? (
+                t.common.loading
+              ) : (
+                <>
+                  <div>{updateConfirmDescription}</div>
+                  <div className="mt-3 flex items-center gap-2">
+                    <Checkbox
+                      checked={updateForce}
+                      onCheckedChange={(checked: boolean) => setUpdateForce(checked)}
+                      id="update-force"
+                    />
+                    <label
+                      htmlFor="update-force"
+                      className="text-sm text-text-secondary cursor-pointer"
+                    >
+                      Force update (stop active work and proceed immediately)
+                    </label>
+                  </div>
+                </>
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              outlined
+              onClick={() => { setUpdateConfirmOpen(false); setUpdateForce(false); }}
+              disabled={pendingAction === "update" || updateConfirmChecking}
+            >
+              {t.common.cancel}
+            </Button>
+            <Button
+              onClick={confirmUpdate}
+              disabled={pendingAction === "update" || updateConfirmChecking}
+            >
+              {updateConfirmChecking || pendingAction === "update" ? "…" : (t.status.updateHermesConfirmNow ?? "Update now")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    )}
     </>
   );
 }

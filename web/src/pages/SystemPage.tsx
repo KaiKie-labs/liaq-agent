@@ -135,8 +135,10 @@ function ActionLogViewer({
   const [lines, setLines] = useState<string[]>([]);
   const [running, setRunning] = useState(true);
   const [exitCode, setExitCode] = useState<number | null>(null);
+  const [gatewayRestarting, setGatewayRestarting] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const completeRef = useRef(false);
+  const consecutiveErrors = useRef(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -145,6 +147,8 @@ function ActionLogViewer({
       try {
         const st = await api.getActionStatus(action, 400);
         if (cancelled) return;
+        consecutiveErrors.current = 0;
+        setGatewayRestarting(false);
         setLines(st.lines);
         setRunning(st.running);
         setExitCode(st.exit_code);
@@ -154,7 +158,17 @@ function ActionLogViewer({
         }
         if (st.running) timer.current = setTimeout(poll, 1200);
       } catch {
-        if (!cancelled) setRunning(false);
+        if (cancelled) return;
+        consecutiveErrors.current += 1;
+        // During gateway restart, the API may be temporarily unreachable.
+        // Keep polling for up to 30 consecutive errors (~36 seconds) before giving up.
+        if (consecutiveErrors.current >= 30) {
+          setRunning(false);
+          setExitCode(null);
+        } else {
+          setGatewayRestarting(true);
+          timer.current = setTimeout(poll, 1200);
+        }
       }
     };
     poll();
@@ -171,11 +185,13 @@ function ActionLogViewer({
           <div className="flex items-center gap-2">
             <Terminal className="h-4 w-4 text-muted-foreground" />
             <span className="font-mono text-sm">{action}</span>
-            {running ? (
+            {gatewayRestarting ? (
+              <Badge tone="warning">gateway restarting…</Badge>
+            ) : running ? (
               <Badge tone="warning">running</Badge>
             ) : (
-              <Badge tone={exitCode === 0 ? "success" : "destructive"}>
-                {exitCode === 0 ? "done" : `exit ${exitCode}`}
+              <Badge tone={exitCode === 0 ? "success" : exitCode === null ? "warning" : "destructive"}>
+                {exitCode === 0 ? "done" : exitCode === null ? "disconnected" : `exit ${exitCode}`}
               </Badge>
             )}
           </div>
