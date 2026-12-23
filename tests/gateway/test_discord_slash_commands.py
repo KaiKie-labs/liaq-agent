@@ -123,7 +123,7 @@ def test_patchable_payload_excludes_install_and_context_metadata(adapter):
     payload = {
         "type": 1,
         "name": "status",
-        "description": "Show Hermes session status",
+        "description": "Show Liaq session status",
         "options": [],
         "contexts": [2, 0, 1],
         "integration_types": [1, 0],
@@ -131,7 +131,7 @@ def test_patchable_payload_excludes_install_and_context_metadata(adapter):
 
     assert adapter._patchable_app_command_payload(payload) == {
         "name": "status",
-        "description": "Show Hermes session status",
+        "description": "Show Liaq session status",
         "options": [],
     }
 

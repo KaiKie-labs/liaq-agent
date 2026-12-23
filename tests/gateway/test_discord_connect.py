@@ -458,7 +458,7 @@ async def test_cancelled_disconnect_still_closes_client_and_releases_lock(monkey
 async def test_safe_sync_slash_commands_only_mutates_diffs():
     desired_same = {
         "name": "status",
-        "description": "Show Hermes session status",
+        "description": "Show Liaq session status",
         "type": 1,
         "options": [],
         "nsfw": False,
