@@ -4,7 +4,7 @@ import { publicHref, SITE_URL, type Locale } from './urls.ts';
 
 // Next replaces OpenGraph per route segment rather than merging its fields.
 const SITE_OPEN_GRAPH = {
-  siteName: 'Hermes Agent',
+  siteName: 'Liaq',
   images: [{ url: publicHref(SITE_CARD), width: 1200, height: 630 }],
   // Next resolves image URLs against metadataBase but prints video URLs as given.
   videos: [{ url: `${SITE_URL}${publicHref(SITE_VIDEO)}`, width: 1200, height: 630, type: 'video/mp4' }],
@@ -25,8 +25,8 @@ export function pageOpenGraph(fields: OpenGraphFields = {}) {
 export function siteMetadata(locale: Locale): Metadata {
   return {
     metadataBase: new URL(SITE_URL),
-    title: { default: 'Hermes Agent Documentation', template: '%s | Hermes Agent' },
-    description: 'The self-improving AI agent built by Nous Research.',
+    title: { default: 'Liaq Documentation', template: '%s | Liaq' },
+    description: 'The personal AI agent that runs on your device.',
     icons: { icon: publicHref('/img/favicon.ico'), apple: publicHref('/img/apple-touch-icon.png') },
     openGraph: SITE_OPEN_GRAPH,
     twitter: SITE_TWITTER,

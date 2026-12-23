@@ -898,8 +898,8 @@ const navigation: NavigationConfig = {
     },
     {
       type: 'link',
-      label: 'Compare Hermes Agent',
-      href: 'https://hermesagent.com/compare',
+      label: 'Compare Liaq',
+      href: 'https://liaq.ai/compare',
     },
   ],
 };
