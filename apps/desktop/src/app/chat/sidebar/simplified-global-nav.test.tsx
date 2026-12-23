@@ -215,6 +215,15 @@ it('toggles the rail from the wing badge, which names and announces its state', 
   expect(screen.getByRole('button', { name: 'Collapse sidebar' }).getAttribute('aria-expanded')).toBe('true')
 })
 
+it('keeps the wing badge and Liaq wordmark without a second sidebar logo', () => {
+  mount('/')
+  const nav = screen.getByRole('navigation')
+
+  expect(within(nav).getByText('Liaq')).toBeTruthy()
+  expect(nav.querySelector('img')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toBeTruthy()
+})
+
 it('collapses and expands in one layout pass instead of animating the painted width', () => {
   mount('/')
   const nav = screen.getByRole('navigation')
