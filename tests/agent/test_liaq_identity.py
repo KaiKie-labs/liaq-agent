@@ -2,7 +2,7 @@
 when ``_LIAQ_COMMAND=1``, absent for Hermes.
 
 Drives the real ``build_system_prompt_parts`` path (not a helper or source
-grep) and asserts isolation: Liaq's prompt names Liaq (developed by KaiKie) as
+grep) and asserts isolation: Liaq's prompt names Liaq as
 the assistant's identity with no contradictory Hermes self-identification;
 Hermes gets exactly its original prompt when ``_LIAQ_COMMAND`` is unset.
 """
@@ -15,7 +15,7 @@ from unittest.mock import patch
 import pytest
 
 from agent.system_prompt import build_system_prompt, build_system_prompt_parts
-from hermes_cli.default_soul import DEFAULT_SOUL_MD
+from hermes_cli.default_soul import DEFAULT_SOUL_MD, _PREVIOUS_DEFAULT_SOUL_MD
 
 
 def _make_agent(**overrides):
@@ -52,12 +52,12 @@ def _stable(agent, monkeypatch):
 
 
 class TestLiaqIdentityEstablishesLiaq:
-    """Liaq's assembled prompt must name Liaq (developed by KaiKie) as the assistant's identity."""
+    """Liaq's assembled prompt must name Liaq as the assistant's identity."""
 
     def test_liaq_names_itself_as_liaq(self, monkeypatch):
         monkeypatch.setenv("_LIAQ_COMMAND", "1")
         stable = _stable(_make_agent(), monkeypatch)
-        assert "You are Liaq, developed by KaiKie" in stable
+        assert "You are Liaq." in stable
 
     def test_liaq_full_prompt_establishes_liaq_identity(self, monkeypatch):
         monkeypatch.setenv("_LIAQ_COMMAND", "1")
@@ -67,7 +67,7 @@ class TestLiaqIdentityEstablishesLiaq:
             patch("agent.prompt_builder.build_context_files_prompt", return_value=""),
         ):
             full = build_system_prompt(_make_agent())
-        assert "You are Liaq, developed by KaiKie" in full
+        assert "You are Liaq." in full
 
     def test_liaq_instructs_not_to_volunteer_identity(self, monkeypatch):
         monkeypatch.setenv("_LIAQ_COMMAND", "1")
@@ -89,15 +89,16 @@ class TestLiaqNoContradictoryHermesIdentity:
         monkeypatch.setenv("_LIAQ_COMMAND", "1")
         stable = _stable(_make_agent(), monkeypatch)
         # Liaq is simply "Liaq", not "Liaq Runtime" or "Hermes Agent".
-        assert "You are Liaq," in stable
+        assert "You are Liaq." in stable
         assert "Liaq Runtime" not in stable
         assert "built on the Hermes Agent runtime by Nous Research" not in stable
 
-    def test_liaq_references_kaikie_as_developer(self, monkeypatch):
+    def test_liaq_identifies_itself_simply_as_liaq(self, monkeypatch):
         monkeypatch.setenv("_LIAQ_COMMAND", "1")
         stable = _stable(_make_agent(), monkeypatch)
-        # KaiKie is the developer; Liaq's own identity does not name Hermes/Nous.
-        assert "developed by KaiKie" in stable
+        # Liaq's own identity does not include the developer attribution.
+        assert "You are Liaq." in stable
+        assert "You are Liaq, developed by KaiKie" not in stable
         # Hermes/Nous may appear in technical help guidance, but never as Liaq's self-identity.
         assert "You are Hermes Agent, built by Nous Research." not in stable
 
@@ -123,7 +124,7 @@ class TestHermesUnchanged:
         monkeypatch.delenv("_LIAQ_COMMAND", raising=False)
         stable = _stable(_make_agent(), monkeypatch)
         assert "Liaq Runtime" not in stable
-        assert "You are Liaq," not in stable
+        assert "You are Liaq." not in stable
         assert "Do not volunteer your identity" not in stable
 
     def test_hermes_prompt_identical_with_and_without_liaq_env(self, monkeypatch):
@@ -147,26 +148,26 @@ class TestHermesUnchanged:
         # Liaq's prompt must differ from Hermes's (different identity).
         assert hermes_stable != liaq_stable
         assert "You are Hermes Agent, built by Nous Research." in hermes_stable
-        assert "You are Liaq," in liaq_stable
+        assert "You are Liaq." in liaq_stable
 
 
 class TestLiaqIdentityIsolation:
     def test_switching_env_changes_identity(self, monkeypatch):
         agent = _make_agent()
         monkeypatch.delenv("_LIAQ_COMMAND", raising=False)
-        assert "You are Liaq," not in _stable(agent, monkeypatch)
+        assert "You are Liaq." not in _stable(agent, monkeypatch)
         assert "You are Hermes Agent, built by Nous Research." in _stable(agent, monkeypatch)
         monkeypatch.setenv("_LIAQ_COMMAND", "1")
-        assert "You are Liaq," in _stable(agent, monkeypatch)
+        assert "You are Liaq." in _stable(agent, monkeypatch)
         assert "You are Hermes Agent, built by Nous Research." not in _stable(agent, monkeypatch)
         monkeypatch.delenv("_LIAQ_COMMAND", raising=False)
-        assert "You are Liaq," not in _stable(agent, monkeypatch)
+        assert "You are Liaq." not in _stable(agent, monkeypatch)
         assert "You are Hermes Agent, built by Nous Research." in _stable(agent, monkeypatch)
 
     def test_no_import_time_side_effects(self):
         """Importing the system-prompt module must not read or set _LIAQ_COMMAND."""
         before = dict(os.environ)
-        import agent.system_prompt  # noqa: F401
+        import agent.system_prompt
         after = dict(os.environ)
         assert before == after
 
@@ -189,13 +190,13 @@ class TestLiaqIdentityWithSoulPresent:
             return build_system_prompt_parts(agent)["stable"]
 
     def test_liaq_default_seeded_soul_corrected_in_memory(self, monkeypatch, tmp_path):
-        """Auto-seeded Hermes default SOUL.md -> Liaq identity in memory, disk untouched."""
+        """Auto-seeded default SOUL.md -> Liaq identity in memory, disk untouched."""
         monkeypatch.setenv("_LIAQ_COMMAND", "1")
         home = tmp_path / "home"; home.mkdir()
         (home / "SOUL.md").write_text(DEFAULT_SOUL_MD, encoding="utf-8")
         agent = _make_agent(_session_db=SimpleNamespace(db_path=str(home / "state.db")))
         stable = self._stable_with_real_soul(monkeypatch, agent, home)
-        assert "You are Liaq, developed by KaiKie" in stable
+        assert "You are Liaq." in stable
         assert "You are Hermes Agent, built by Nous Research." not in stable
         assert "Do not volunteer your identity or introduce yourself unless" in stable
         # Liaq never rewrites a shared SOUL.md on disk.
@@ -210,7 +211,7 @@ class TestLiaqIdentityWithSoulPresent:
         )
         agent = _make_agent(_session_db=SimpleNamespace(db_path=str(home / "state.db")))
         stable = self._stable_with_real_soul(monkeypatch, agent, home)
-        assert "You are Liaq, developed by KaiKie" in stable
+        assert "You are Liaq." in stable
         assert "friendly coworker" in stable
         assert "You are Hermes Agent, built by Nous Research." not in stable
         assert (home / "SOUL.md").read_text(encoding="utf-8").startswith("You speak like a friendly coworker")
@@ -222,7 +223,7 @@ class TestLiaqIdentityWithSoulPresent:
         (home / "SOUL.md").write_text("You are Hermes Agent, built by Nous Research. Be concise.\n", encoding="utf-8")
         agent = _make_agent(_session_db=SimpleNamespace(db_path=str(home / "state.db")))
         stable = self._stable_with_real_soul(monkeypatch, agent, home)
-        assert "You are Liaq, developed by KaiKie" in stable
+        assert "You are Liaq." in stable
         assert "Be concise." in stable
         assert "You are Hermes Agent, built by Nous Research." not in stable
         # The user's file is preserved; only the in-memory identity statement is corrected.
@@ -234,17 +235,17 @@ class TestLiaqIdentityWithSoulPresent:
         home = tmp_path / "home"; home.mkdir()
         agent = _make_agent(_session_db=SimpleNamespace(db_path=str(home / "state.db")))
         stable = self._stable_with_real_soul(monkeypatch, agent, home)
-        assert "You are Liaq, developed by KaiKie" in stable
+        assert "You are Liaq." in stable
         assert "You are Hermes Agent, built by Nous Research." not in stable
 
-    def test_liaq_hermes_unchanged_with_default_seeded_soul(self, monkeypatch, tmp_path):
-        """Hermes keeps its exact identity when SOUL.md is the Hermes default (shared home)."""
+    def test_hermes_unchanged_with_legacy_default_soul(self, monkeypatch, tmp_path):
+        """Hermes keeps its exact identity when SOUL.md is the legacy Hermes default (shared home)."""
         monkeypatch.delenv("_LIAQ_COMMAND", raising=False)
         home = tmp_path / "home"; home.mkdir()
-        (home / "SOUL.md").write_text(DEFAULT_SOUL_MD, encoding="utf-8")
+        (home / "SOUL.md").write_text(_PREVIOUS_DEFAULT_SOUL_MD, encoding="utf-8")
         agent = _make_agent(_session_db=SimpleNamespace(db_path=str(home / "state.db")))
         stable = self._stable_with_real_soul(monkeypatch, agent, home)
         assert "You are Hermes Agent, built by Nous Research." in stable
-        assert "You are Liaq," not in stable
+        assert "You are Liaq." not in stable
         assert "Do not volunteer your identity" not in stable
-        assert (home / "SOUL.md").read_text(encoding="utf-8") == DEFAULT_SOUL_MD
+        assert (home / "SOUL.md").read_text(encoding="utf-8") == _PREVIOUS_DEFAULT_SOUL_MD

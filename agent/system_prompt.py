@@ -611,7 +611,7 @@ def _liaq_soul_identity(soul_content: str) -> str:
         return LIAQ_AGENT_IDENTITY
     corrected = soul_content.replace(
         "You are Hermes Agent, built by Nous Research.",
-        "You are Liaq, developed by KaiKie.",
+        "You are Liaq.",
     )
     if corrected == soul_content:
         return LIAQ_AGENT_IDENTITY + "\n\n" + soul_content
