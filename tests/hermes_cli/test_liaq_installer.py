@@ -40,7 +40,7 @@ class TestLiaqHomeResolution:
         # Use a fresh subprocess to avoid module-level side effects leaking.
         code = (
             "import os; "
-            "import liaq_cli.main; "  # noqa: F401  (side effects: sets _LIAQ_COMMAND, HERMES_HOME)
+            "import liaq_cli.main; "
             "print(os.environ['HERMES_HOME'])"
         )
         env_for_sub = {**os.environ}
@@ -52,6 +52,7 @@ class TestLiaqHomeResolution:
         result = subprocess.run(
             [sys.executable, "-c", code],
             capture_output=True, text=True, env=env_for_sub,
+            check=False,
         )
         assert result.returncode == 0, result.stderr
         assert result.stdout.strip() == expected, f"got {result.stdout.strip()!r}, expected {expected!r}"
@@ -82,9 +83,10 @@ class TestInstallShProductMode:
 
     def test_banner_is_liaq_branded(self):
         """install.sh prints Liaq Runtime Installer with --product liaq."""
-        result = subprocess.run(
+        subprocess.run(
             ["bash", "scripts/install.sh", "--product", "liaq", "--manifest"],
             capture_output=True, text=True, cwd="/workspaces/liaq-runtime",
+            check=False,
         )
         # --manifest prints JSON and exits 0 before any banner, so we check
         # the banner function directly by sourcing the script's print_banner.
@@ -103,6 +105,7 @@ class TestInstallShProductMode:
         result = subprocess.run(
             ["bash", "scripts/install.sh", "--product", "invalid"],
             capture_output=True, text=True, cwd="/workspaces/liaq-runtime",
+            check=False,
         )
         assert result.returncode != 0
         assert "product must be hermes or liaq" in result.stderr
@@ -218,6 +221,7 @@ class TestLiaqCliWindowsHome:
         result = subprocess.run(
             [sys.executable, "-c", code],
             capture_output=True, text=True, env=env_for_sub,
+            check=False,
         )
         assert result.returncode == 0, result.stderr
         expected = os.path.join("C:\\Users\\HP\\AppData\\Local", "liaq")
@@ -241,6 +245,7 @@ class TestLiaqCliWindowsHome:
         result = subprocess.run(
             [sys.executable, "-c", code],
             capture_output=True, text=True, env=env_for_sub,
+            check=False,
         )
         assert result.returncode == 0, result.stderr
         assert result.stdout.strip() == "C:\\Custom\\LiaqHome", \
@@ -263,6 +268,7 @@ class TestLiaqCliWindowsHome:
         result = subprocess.run(
             [sys.executable, "-c", code],
             capture_output=True, text=True, env=env_for_sub,
+            check=False,
         )
         assert result.returncode == 0, result.stderr
         expected = os.path.join("C:\\Users\\HP\\AppData\\Local", "liaq")

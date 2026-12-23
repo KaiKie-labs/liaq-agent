@@ -68,8 +68,7 @@ export const arRedesign: RedesignOverlay = {
       exportRemote:
         'يحزم /export وكيلاً من الجهاز الذي يشغّل Liaq، وهو ليس هذا الجهاز. شغّل `hermes profile export` على ذلك الجهاز.',
       importRemote:
-        'يثبّت /import وكيلاً على الجهاز الذي يشغّل Liaq، وهو ليس هذا الجهاز. شغّل `hermes profile import <archive>` على ذلك الجهاز.',
-      historyLiaq: 'الوكيل',
+        'يثبّت /import وكيلاً على الجهاز الذي يشغّل Liaq. شغّل `hermes profile import <archive>` على ذلك الجهاز.',
       checkpointsDisabled: 'نقاط الاستعادة غير مفعّلة لهذه المحادثة (اضبط checkpoints.enabled في config.yaml).',
       backupUsage: 'الاستخدام: /backup export [agent] | /backup import — يعمل /backup snapshot في الطرفية'
     },

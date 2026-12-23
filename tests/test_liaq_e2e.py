@@ -34,6 +34,7 @@ def _run(cmd, env, *, input_text=None, timeout=90):
         cwd="/tmp",
         timeout=timeout,
         input=input_text,
+        check=False,
     )
     return result
 
@@ -88,7 +89,7 @@ class TestLiaqHomeResolution:
         assert not (liaq_home / "config.yaml").exists()
 
     def test_liaq_falls_back_to_hermes_home(self, homes, monkeypatch):
-        hermes_home, liaq_home = homes
+        hermes_home, _liaq_home = homes
         monkeypatch.setenv("HERMES_HOME", str(hermes_home))
         monkeypatch.delenv("LIAQ_HOME", raising=False)
         # When LIAQ_HOME unset, liaq preserves HERMES_HOME

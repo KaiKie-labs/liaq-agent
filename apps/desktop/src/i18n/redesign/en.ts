@@ -140,7 +140,7 @@ export const enRedesign: RedesignOverlay = {
     desktopCommands: {
       configFooter:
         'Change settings in Settings, or edit config.yaml with `hermes config edit` on the machine running Liaq.',
-      historyLiaq: 'Agent',
+
       saveLegacyRefused:
         'Not saved: Liaq on this machine cannot export a redacted, named or non-JSON copy. Update Liaq, or run /save with no options to write raw JSON on that machine.',
       savedOnHost: path => `Saved on the machine running Liaq: ${path}`,

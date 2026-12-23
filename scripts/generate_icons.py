@@ -830,7 +830,7 @@ LIAQ_MASTER = Path(__file__).resolve().parent.parent / "apps/desktop/public/liaq
 
 def liaq_master() -> str:
     """The supplied Liaq artwork, byte for byte, as a 1024 square SVG."""
-    return LIAQ_MASTER.read_text(encoding="utf-8")
+    return LIAQ_MASTER.read_text(encoding="utf-8-sig")
 
 
 LIAQ_SQUIRLE_RADIUS = 0.22

@@ -84,7 +84,7 @@ export const ruRedesign: RedesignOverlay = {
     desktopCommands: {
       configFooter:
         'Меняйте настройки в «Настройках» или редактируйте config.yaml командой `hermes config edit` на подключённом компьютере.',
-      historyLiaq: 'Агент',
+
       saveLegacyRefused:
         'Не сохранено: Liaq на этом компьютере не умеет экспортировать скрытую, именованную или не-JSON копию. Обновите Liaq или выполните /save без параметров, чтобы записать исходный JSON на подключённом компьютере.',
       savedOnHost: (path: string) => `Сохранено на подключённом компьютере: ${path}`,

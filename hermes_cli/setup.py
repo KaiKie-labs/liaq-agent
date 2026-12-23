@@ -736,7 +736,7 @@ def _run_setup_wizard_impl(args):
         _info("Running the full wizard — each prompt shows your current value.",
               "Press Enter to keep it, or type a new value to change it.", "",
               f"Tip: jump straight to a section with '{cli_cmd()} setup model|terminal|",
-              f"     gateway|tools|agent', or fill only missing items with --quick.")
+              "     gateway|tools|agent', or fill only missing items with --quick.")
     else:
         # First-time setup (--reconfigure / --quick are meaningless here; fall through)
         print()

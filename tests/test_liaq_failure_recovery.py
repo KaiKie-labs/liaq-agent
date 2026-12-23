@@ -32,6 +32,7 @@ def _run(cmd, env, *, input_text=None, timeout=90):
         cwd="/tmp",
         timeout=timeout,
         input=input_text,
+        check=False,
     )
 
 

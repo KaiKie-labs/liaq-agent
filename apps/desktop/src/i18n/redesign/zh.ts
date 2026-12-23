@@ -79,7 +79,7 @@ export const zhRedesign: RedesignOverlay = {
         '/export 从运行 Liaq 的机器打包智能体，而该机器不是这台电脑。请在那台机器上运行 `hermes profile export`。',
       importRemote:
         '/import 在运行 Liaq 的机器上安装智能体，而该机器不是这台电脑。请在那台机器上运行 `hermes profile import <archive>`。',
-      historyLiaq: '智能体',
+
       checkpointsDisabled: '此对话未启用检查点（在 config.yaml 中设置 checkpoints.enabled）。',
       backupUsage: '用法：/backup export [agent] | /backup import — /backup snapshot 需在终端中运行'
     },

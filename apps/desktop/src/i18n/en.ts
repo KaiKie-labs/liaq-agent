@@ -5129,6 +5129,7 @@ export const en: Translations = {
       'Slash commands cannot be combined with attachments. Remove the attachment or send the command separately.',
     steerAttachmentsIgnoredBody: "Steer can't carry attachments; use /queue or send it after the turn.",
     desktopCommands: 'Desktop commands',
+    historyLiaq: 'Liaq',
     skillCommandsAvailable: count => `${count} skill commands available.`,
     warningLine: message => `warning: ${message}`,
     yoloArmed: 'YOLO armed for this chat',

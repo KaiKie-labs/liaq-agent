@@ -105,7 +105,7 @@ export const deRedesign: RedesignOverlay = {
         '/export packt einen Agenten auf dem verbundenen Rechner, und das ist nicht dieser Rechner. Führe `hermes profile export` auf dem verbundenen Rechner aus.',
       importRemote:
         '/import installiert einen Agenten auf dem verbundenen Rechner, und das ist nicht dieser Rechner. Führe `hermes profile import <archive>` auf dem verbundenen Rechner aus.',
-      historyLiaq: 'Agent',
+
       checkpointsDisabled:
         'Checkpoints sind für diesen Chat nicht aktiviert (checkpoints.enabled in config.yaml setzen).',
       backupUsage: 'Verwendung: /backup export [agent] | /backup import — /backup snapshot läuft im Terminal'
