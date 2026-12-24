@@ -17,6 +17,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -268,6 +269,50 @@ def _ty_analysis_python(ty_python: Path | None) -> Generator[Path]:
         yield env_dir
 
 
+def _kill_process_group(proc: subprocess.Popen) -> None:
+    """Terminate ``proc`` and its whole process group so no children are orphaned.
+
+    Each job is started in its own process group (``start_new_session`` on POSIX,
+    ``CREATE_NEW_PROCESS_GROUP`` on Windows). Killing only the direct child — what
+    ``subprocess.run`` does on timeout — would leave any grandchild type-checker
+    workers running, so the entire group is torn down.
+    """
+    if sys.platform == "win32":
+        try:
+            subprocess.run(
+                ["taskkill", "/T", "/F", "/PID", str(proc.pid)],
+                capture_output=True, timeout=15, check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            try:
+                proc.kill()
+            except OSError:
+                pass
+        return
+    # POSIX only: os.killpg and the signal constants below do not exist on
+    # Windows; the win32 branch returns above, so these lines are POSIX-only.
+    try:
+        pgid = os.getpgid(proc.pid)
+    except OSError:
+        return
+    try:
+        os.killpg(pgid, signal.SIGTERM)  # windows-footgun: ok — POSIX-only (win32 returns above)
+    except OSError:
+        pass
+    try:
+        proc.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        sigkill = getattr(signal, "SIGKILL", signal.SIGTERM)
+        try:
+            os.killpg(pgid, sigkill)  # windows-footgun: ok — POSIX-only (win32 returns above)
+        except OSError:
+            pass
+    try:
+        proc.wait(timeout=10)  # windows-footgun: ok — POSIX-only (win32 returns above)
+    except OSError:
+        pass
+
+
 def _run_ty(
     cwd: Path,
     files: list[str] | None,
@@ -284,23 +329,36 @@ def _run_ty(
             return "[]"
         cmd.extend(["--", *files])
     ty_env = {k: v for k, v in os.environ.items() if k not in _TY_ENV_STRIP}
-    proc = subprocess.run(
+    if sys.platform == "win32":
+        creationflags = subprocess.CREATE_NEW_PROCESS_GROUP
+        start_new_session = False
+    else:
+        creationflags = 0
+        start_new_session = True
+    proc = subprocess.Popen(
         cmd,
         cwd=cwd,
         env=ty_env,
-        capture_output=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         text=True,
         encoding="utf-8",
         errors="replace",
         stdin=subprocess.DEVNULL,
-        timeout=300,
-        check=False,
+        start_new_session=start_new_session,
+        creationflags=creationflags,
     )
-    if proc.returncode != 0:
-        raise RuntimeError(f"ty failed (exit {proc.returncode}): {proc.stderr.strip()[:400]}")
-    raw = proc.stdout.strip()
+    try:
+        out, err = proc.communicate(timeout=300)
+    except subprocess.TimeoutExpired:
+        _kill_process_group(proc)
+        out, err = proc.communicate(timeout=10)
+    rc = proc.returncode
+    if rc != 0:
+        raise RuntimeError(f"ty failed (exit {rc}): {err.strip()[:400]}")
+    raw = out.strip()
     if not raw:
-        raise RuntimeError(f"ty emitted empty stdout: {proc.stderr.strip()[:400]}")
+        raise RuntimeError(f"ty emitted empty stdout: {err.strip()[:400]}")
     try:
         data = json.loads(raw)
     except json.JSONDecodeError as exc:
