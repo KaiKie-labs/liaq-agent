@@ -630,7 +630,7 @@ def get_custom_provider_model_capability(
     return None
 
 
-def is_provider_enabled(provider_cfg: Optional[dict[str, Any]]) -> bool:
+def is_provider_enabled(provider_cfg: Any) -> bool:
     """Whether a ``providers.<name>`` block is enabled: default True; only an explicit
     ``enabled: false`` hides it from the picker, ``/models``, runtime resolver and doctor."""
     if not isinstance(provider_cfg, dict):
