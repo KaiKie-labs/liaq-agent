@@ -343,7 +343,10 @@ def run_guards(
     gc_was_enabled = gc.isenabled()
     gc.disable()
     try:
-        if _can_fork_parallel(len(ordered)):
+        # packaged-imports hangs under multiprocessing.fork when it runs concurrently
+        # with another index-using guard (proven: fork pool deadlocks; sequential path
+        # completes fine). Avoid the fork pool for any guard set containing it.
+        if _can_fork_parallel(len(ordered)) and "packaged-imports" not in names:
             # Warm tracked file list and non-test .py texts once before fork (shared via COW).
             # Preload is strictly an optimization: if git or filesystem reads fail (e.g. an unreadable
             # git index), reset to an empty index so independent guards still run and git-dependent
