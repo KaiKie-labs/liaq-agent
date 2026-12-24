@@ -383,7 +383,7 @@ describe('/history', () => {
     expect(callsOf(requestGateway, 'slash.exec')).toEqual([])
     const text = renderedText(handle)
     expect(text).toContain(`${copy.historyYou}: first question`)
-    expect(text).toContain(`${copy.historyHermes}: first answer`)
+    expect(text).toContain(`${copy.historyLiaq}: first answer`)
     expect(text).not.toContain('tool noise')
   })
 
@@ -397,9 +397,9 @@ describe('/history', () => {
     ] as never)
 
     expect(history).toContain(`${copy.historyYou}: ARCHIVED QUESTION`)
-    expect(history).toContain(`${copy.historyHermes}: ARCHIVED ANSWER`)
+    expect(history).toContain(`${copy.historyLiaq}: ARCHIVED ANSWER`)
     expect(history).toContain(`${copy.historyYou}: /skill question`)
-    expect(history).toContain(`${copy.historyHermes}: VISIBLE ANSWER`)
+    expect(history).toContain(`${copy.historyLiaq}: VISIBLE ANSWER`)
     expect(history).not.toContain('MODEL ONLY')
   })
 })

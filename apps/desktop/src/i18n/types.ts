@@ -4544,7 +4544,6 @@ export interface Translations extends NoticeTranslations, BillingTranslations {
     slashCommandIgnoredBody: string
     steerAttachmentsIgnoredBody: string
     desktopCommands: string
-    historyLiaq: string
     skillCommandsAvailable: (count: number) => string
     warningLine: (message: string) => string
     yoloArmed: string
