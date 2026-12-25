@@ -129,15 +129,20 @@ def terminate_process_group(
     """
     if sys.platform == "win32":
         try:
-            subprocess.run(
+            result = subprocess.run(
                 ["taskkill", "/T", "/F", "/PID", str(proc.pid)],
                 capture_output=True, timeout=15, check=False,
             )
+            if result.returncode == 0:
+                return
         except (OSError, subprocess.SubprocessError):
-            try:
-                proc.kill()
-            except OSError:
-                pass
+            pass
+        # taskkill is missing, refused, or timed out: fall back to killing the direct
+        # child so the runner never leaves the job behind (CodeRabbit MINOR-3).
+        try:
+            proc.kill()
+        except OSError:
+            pass
         return
     # POSIX-only below: os.killpg and the signal constants do not exist on Windows; the win32
     # branch returns above, so these lines never run there.

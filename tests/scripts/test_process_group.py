@@ -294,20 +294,47 @@ def test_non_leader_target_is_signalled_directly(monkeypatch):
 
 def test_win32_branch_force_kills_the_whole_tree(monkeypatch):
     calls: list[list[str]] = []
+
+    def fake_run(argv, **kwargs):
+        calls.append(list(argv))
+        # A realistic CompletedProcess: production checks the return code (CodeRabbit MINOR-3).
+        return subprocess.CompletedProcess(argv, 0, b"", b"")
+
     monkeypatch.setattr(process_group, "sys", type("S", (), {"platform": "win32"})())
-    monkeypatch.setattr(
-        process_group.subprocess, "run", lambda argv, **kw: calls.append(list(argv))
-    )
+    monkeypatch.setattr(process_group.subprocess, "run", fake_run)
 
     class _FakeProc:
         pid = 4321
 
         def kill(self):
-            raise AssertionError("taskkill path must not fall back to proc.kill()")
+            raise AssertionError("taskkill succeeded: must not fall back to proc.kill()")
 
     terminate_process_group(_FakeProc())  # ty: ignore[invalid-argument-type] -- fake stands in for a Popen
     assert calls and calls[0][:4] == ["taskkill", "/T", "/F", "/PID"]
     assert calls[0][4] == "4321"
+
+
+def test_win32_taskkill_failure_falls_back_to_direct_kill(monkeypatch):
+    """A refused or missing taskkill must not leave the job behind: fall back to the
+    direct child (CodeRabbit MINOR-3)."""
+    calls: list[list[str]] = []
+    killed: list[int] = []
+
+    def fake_run(argv, **kwargs):
+        calls.append(list(argv))
+        return subprocess.CompletedProcess(argv, 1, b"", b"access is denied")
+
+    class _FakeProc:
+        pid = 4321
+
+        def kill(self):
+            killed.append(self.pid)
+
+    monkeypatch.setattr(process_group, "sys", type("S", (), {"platform": "win32"})())
+    monkeypatch.setattr(process_group.subprocess, "run", fake_run)
+    terminate_process_group(_FakeProc())  # ty: ignore[invalid-argument-type] -- fake stands in for a Popen
+    assert calls, "taskkill was not attempted"
+    assert killed == [4321], "a failed taskkill must fall back to killing the direct child"
 
 
 def test_drain_timeout_recovers_partial_output_and_closes_pipes(monkeypatch):
