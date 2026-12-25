@@ -399,7 +399,14 @@ function isMachO(file) {
 
 /** @returns {Pick<import("app-builder-lib").WindowsConfiguration, 'sign'>} */
 function windowsSigning() {
-  if (!process.env.AZURE_SIGN_ENDPOINT || !process.env.AZURE_CLIENT_ID) {
+  const env = process.env
+  // Unified signing gate: Azure Trusted Signing requires all three vars
+  // (endpoint, account, profile). Direct signtool (CSC_LINK/WIN_CSC_LINK)
+  // is the alternative. Matches prepare-packaging-tools.mjs#windowsSigningRequested
+  // and batch-sign-binaries.mjs#azureSigningConfigured so all three gates agree.
+  const azureSigning = Boolean(env.AZURE_SIGN_ENDPOINT && env.AZURE_SIGN_ACCOUNT && env.AZURE_SIGN_PROFILE)
+  const directSigntool = env.CSC_IDENTITY_AUTO_DISCOVERY !== 'false' && Boolean(env.WIN_CSC_LINK || env.CSC_LINK)
+  if (!azureSigning && !directSigntool) {
     return {}
   }
   return {
@@ -407,7 +414,7 @@ function windowsSigning() {
       type: 'signtool',
       sign: './scripts/batch-sign-binaries.mjs',
       signingHashAlgorithms: ['sha256'],
-      publisherName: process.env.AZURE_SIGN_PUBLISHER
+      publisherName: env.AZURE_SIGN_PUBLISHER
     }
   }
 }

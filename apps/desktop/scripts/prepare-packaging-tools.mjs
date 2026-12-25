@@ -55,10 +55,18 @@ export function isUnpackedOnly(formats) {
 
 /** @param {NodeJS.ProcessEnv} [env] @returns {boolean} */
 function windowsSigningRequested(env = process.env) {
-  if (env.AZURE_SIGN_ENDPOINT && (env.AZURE_CLIENT_ID || (env.AZURE_SIGN_ACCOUNT && env.AZURE_SIGN_PROFILE))) {
-    return true
-  }
-  return env.CSC_IDENTITY_AUTO_DISCOVERY !== 'false' && Boolean(env.WIN_CSC_LINK || env.CSC_LINK)
+  // Unified signing gate: Azure Trusted Signing requires all three vars
+  // (endpoint, account, profile) — anything less means signing cannot
+  // complete, so don't acquire Windows Kits tools. Direct signtool
+  // (CSC_LINK/WIN_CSC_LINK) is the alternative signing path.
+  // This matches batch-sign-binaries.mjs#azureSigningConfigured and
+  // electron-builder.config.cjs#windowsSigning so all three gates agree.
+  return Boolean(
+    env.AZURE_SIGN_ENDPOINT && env.AZURE_SIGN_ACCOUNT && env.AZURE_SIGN_PROFILE
+  ) || (
+    env.CSC_IDENTITY_AUTO_DISCOVERY !== 'false' &&
+    Boolean(env.WIN_CSC_LINK || env.CSC_LINK)
+  )
 }
 
 /** @param {string[]} formats @param {NodeJS.Platform} [platform] @param {NodeJS.ProcessEnv} [env] @returns {boolean} */
