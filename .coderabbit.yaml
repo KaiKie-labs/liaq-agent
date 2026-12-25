@@ -1,18 +1,25 @@
-# CodeRabbit configuration.
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit configuration — schema V2: a file without a `version:` key (like this
+# one) uses the V2 schema; a V3 file declares `version: 3`. Property names below
+# are the V2 ones (docs.coderabbit.ai/reference/configuration).
 #
-# Auto-review is DISABLED repo-wide: the app was enabled at the org level on
-# 2026-08-14 and immediately began reviewing every opened PR. This repo's
-# merge gate is CI ("All required checks pass (v2)") plus maintainer review —
-# CodeRabbit reviews carry no merge weight (protect-main ruleset requires
-# 0 approving reviews), so auto-firing on the full PR firehose adds comment
-# noise without gating value.
+# Auto-review re-enabled 2026-12-25 on maintainer instruction. History: the app
+# was enabled at the account level on 2026-08-14 and this file disabled it
+# repo-wide, because the merge gate is CI ("All required checks pass (v2)") plus
+# maintainer review and CodeRabbit reviews carry no merge weight. KaiKie-labs is
+# a user account (no org settings exist), so this file is the effective control;
+# nothing account-wide is changed here.
 #
-# The bot stays installed and summonable on demand: comment
-# `@coderabbitai review` on any PR to request a one-off review, or
-# `@coderabbitai ignore` to mute it on a PR it has already joined.
-#
-# To re-enable auto-review, flip `enabled: true` below (or delete this file —
-# the app default is on).
+# The bot stays summonable on demand: comment `@coderabbitai review` on any PR to
+# request a one-off review, or `@coderabbitai ignore` to mute it on a PR it has
+# already joined. Ordinary reviews only — no Autofix/Coding features are enabled.
 reviews:
   auto_review:
-    enabled: false
+    enabled: true
+    # Also review draft PRs (PR #1 is a draft). V2 property: auto_review.drafts.
+    drafts: true
+    # The recovery branch IS this repo's default branch, so it is already covered;
+    # pin it explicitly so targeting survives a future default-branch change. V2
+    # entries are unanchored regexes — anchor for an exact match.
+    base_branches:
+      - "^recovery/codespace-4j4gwjp697qr2qg55$"
