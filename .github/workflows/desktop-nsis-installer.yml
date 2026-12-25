@@ -32,14 +32,14 @@ concurrency:
 jobs:
   build-nsis:
     name: Build Windows x64 NSIS installer
-    runs-on: blacksmith-32vcpu-windows-2025
+    runs-on: windows-2025
     timeout-minutes: 60
     env:
       HERMES_DESKTOP_WIN_FORMAT: ${{ github.event_name == 'workflow_dispatch' && inputs.win-format || 'nsis' }}
       HERMES_DESKTOP_VARIANT: ${{ github.event_name == 'workflow_dispatch' && inputs.variant || 'bundled' }}
     steps:
       - name: Checkout code
-        uses: useblacksmith/checkout@25227e61ff9dafe400e22fa487b673eac4e4409a # v1
+        uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
