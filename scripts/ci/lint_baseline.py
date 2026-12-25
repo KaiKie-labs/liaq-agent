@@ -17,7 +17,6 @@ import json
 import os
 import re
 import shutil
-import signal
 import subprocess
 import sys
 import tempfile
@@ -37,6 +36,7 @@ from scripts.ci.lint_diff_context import (
 )
 from scripts.code_health import gitio
 from scripts.code_health.ruff_runner import pinned_version
+from scripts.process_group import collect_after_terminate
 
 KEY_SCHEMA_VERSION = "v2"
 # Shared ty gate policy used by both .github/workflows/lint.yml and scripts/check so they cannot drift.
@@ -225,22 +225,41 @@ def _run_ruff(cwd: Path, files: list[str] | None, ruff_bin: str) -> str:
         if not files:
             return "[]"
         cmd.extend(["--", *files])
-    proc = subprocess.run(
+    # Same runner shape as _run_ty: own process group, and a timeout tears the group
+    # down through the shared teardown. subprocess.run's timeout would raise
+    # TimeoutExpired straight through the pair executor's .result() — crashing the
+    # run instead of reporting one lint job as failed.
+    if sys.platform == "win32":
+        creationflags = subprocess.CREATE_NEW_PROCESS_GROUP
+        start_new_session = False
+    else:
+        creationflags = 0
+        start_new_session = True
+    proc = subprocess.Popen(
         cmd,
         cwd=cwd,
-        capture_output=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         text=True,
         encoding="utf-8",
         errors="replace",
         stdin=subprocess.DEVNULL,
-        timeout=300,
-        check=False,
+        start_new_session=start_new_session,
+        creationflags=creationflags,
     )
-    if proc.returncode != 0:
-        raise RuntimeError(f"ruff failed (exit {proc.returncode}): {proc.stderr.strip()[:400]}")
-    if not proc.stdout.strip():
-        raise RuntimeError(f"ruff emitted empty stdout: {proc.stderr.strip()[:400]}")
-    return _normalize_ruff_json(proc.stdout, cwd)
+    try:
+        out, err = proc.communicate(timeout=300)
+        rc = proc.returncode
+    except subprocess.TimeoutExpired:
+        # Kill the job's whole group, then drain its pipes. The drain is bounded: a
+        # detached descendant holding a pipe must not crash the run or be mistaken for
+        # success (collect_after_terminate reports the non-zero returncode either way).
+        rc, out, err = collect_after_terminate(proc)
+    if rc != 0:
+        raise RuntimeError(f"ruff failed (exit {rc}): {err.strip()[:400]}")
+    if not out.strip():
+        raise RuntimeError(f"ruff emitted empty stdout: {err.strip()[:400]}")
+    return _normalize_ruff_json(out, cwd)
 
 
 @contextmanager
@@ -267,50 +286,6 @@ def _ty_analysis_python(ty_python: Path | None) -> Generator[Path]:
             newline="\n",
         )
         yield env_dir
-
-
-def _kill_process_group(proc: subprocess.Popen) -> None:
-    """Terminate ``proc`` and its whole process group so no children are orphaned.
-
-    Each job is started in its own process group (``start_new_session`` on POSIX,
-    ``CREATE_NEW_PROCESS_GROUP`` on Windows). Killing only the direct child — what
-    ``subprocess.run`` does on timeout — would leave any grandchild type-checker
-    workers running, so the entire group is torn down.
-    """
-    if sys.platform == "win32":
-        try:
-            subprocess.run(
-                ["taskkill", "/T", "/F", "/PID", str(proc.pid)],
-                capture_output=True, timeout=15, check=False,
-            )
-        except (OSError, subprocess.SubprocessError):
-            try:
-                proc.kill()
-            except OSError:
-                pass
-        return
-    # POSIX only: os.killpg and the signal constants below do not exist on
-    # Windows; the win32 branch returns above, so these lines are POSIX-only.
-    try:
-        pgid = os.getpgid(proc.pid)
-    except OSError:
-        return
-    try:
-        os.killpg(pgid, signal.SIGTERM)  # windows-footgun: ok — POSIX-only (win32 returns above)
-    except OSError:
-        pass
-    try:
-        proc.wait(timeout=10)
-    except subprocess.TimeoutExpired:
-        sigkill = getattr(signal, "SIGKILL", signal.SIGTERM)
-        try:
-            os.killpg(pgid, sigkill)  # windows-footgun: ok — POSIX-only (win32 returns above)
-        except OSError:
-            pass
-    try:
-        proc.wait(timeout=10)  # windows-footgun: ok — POSIX-only (win32 returns above)
-    except OSError:
-        pass
 
 
 def _run_ty(
@@ -350,10 +325,12 @@ def _run_ty(
     )
     try:
         out, err = proc.communicate(timeout=300)
+        rc = proc.returncode
     except subprocess.TimeoutExpired:
-        _kill_process_group(proc)
-        out, err = proc.communicate(timeout=10)
-    rc = proc.returncode
+        # Kill the job's whole group, then drain its pipes. The drain is bounded: a
+        # detached descendant holding a pipe must not crash the run or be mistaken for
+        # success (collect_after_terminate reports the non-zero returncode either way).
+        rc, out, err = collect_after_terminate(proc)
     if rc != 0:
         raise RuntimeError(f"ty failed (exit {rc}): {err.strip()[:400]}")
     raw = out.strip()
