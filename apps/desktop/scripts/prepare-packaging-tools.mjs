@@ -150,6 +150,7 @@ async function acquirePackagingTools({ source, out, cache, target, formats, buil
       fs.copyFileSync(rcedit.x64, path.join(kitRoot, 'rcedit-x64.exe'))
       fs.copyFileSync(rcedit.x86, path.join(kitRoot, 'rcedit-x86.exe'))
       toolsets.winCodeSign = kitRoot
+      windows = {}
     } else {
       const tools = await ensureWindowsBundleTools({ config, resourcesDir, signing: true, load: async () => builder, prepared: null })
       const kitRoot = copyTool(path.dirname(path.dirname(tools.makeappx)), path.join(out, 'winCodeSign'))
