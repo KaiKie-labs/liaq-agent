@@ -86,7 +86,7 @@ async function preparePackagingTools({ source, out, cache, target = `${process.p
   const config = require(path.join(source, 'apps/desktop/electron-builder.config.cjs'))
   formats ??= process.platform === 'win32' ? ['msix'] : process.platform === 'darwin' ? ['dmg', 'zip'] : ['AppImage']
   if (process.env.CUSTOM_DMGBUILD_PATH) throw new Error('Preparation must select the pinned dmgbuild supplier, not CUSTOM_DMGBUILD_PATH')
-  const supported = process.platform === 'win32' ? ['dir', 'msix', 'zip'] : process.platform === 'darwin' ? ['dir', 'dmg', 'zip'] : ['dir', 'AppImage', 'deb', 'rpm', 'zip']
+  const supported = process.platform === 'win32' ? ['dir', 'msix', 'nsis', 'zip'] : process.platform === 'darwin' ? ['dir', 'dmg', 'zip'] : ['dir', 'AppImage', 'deb', 'rpm', 'zip']
   if (formats.some(format => !supported.includes(format))) throw new Error(`Unsupported prepared package formats: ${formats.join(', ')}`)
   const dmg = formats.includes('dmg') ? prepareDmgbuild({ source, out, cache, binary: dmgbuild }) : null
   const previousCache = process.env.ELECTRON_BUILDER_CACHE
@@ -139,17 +139,30 @@ async function acquirePackagingTools({ source, out, cache, target, formats, buil
   let windows = null
   if (process.platform === 'win32') {
     const builder = await load('toolsets/winCodeSign.js')
-    const tools = await ensureWindowsBundleTools({ config, resourcesDir, signing: true, load: async () => builder, prepared: null })
-    const kitRoot = copyTool(path.dirname(path.dirname(tools.makeappx)), path.join(out, 'winCodeSign'))
-    if (!tools.dlib || !tools.dotnetRoot) throw new Error('Windows preparation requires the ATS dlib and paired .NET runtime')
-    fs.cpSync(path.dirname(tools.dlib), path.join(kitRoot, path.basename(path.dirname(tools.signtool))), { recursive: true })
-    const rcedit = await builder.getRceditBundle(config.toolsets?.winCodeSign, resourcesDir)
-    fs.copyFileSync(rcedit.x64, path.join(kitRoot, 'rcedit-x64.exe'))
-    fs.copyFileSync(rcedit.x86, path.join(kitRoot, 'rcedit-x86.exe'))
-    const kit = path.join(kitRoot, path.basename(path.dirname(tools.makeappx)))
-    windows = { makeappx: path.join(kit, 'makeappx.exe'), signtool: path.join(kit, 'signtool.exe'),
-      dlib: path.join(kit, 'Azure.CodeSigning.Dlib.dll'), dotnetRoot: copyTool(tools.dotnetRoot, path.join(out, 'dotnet')) }
-    toolsets.winCodeSign = kitRoot
+    const nsisOnly = formats.includes('nsis') && !formats.includes('msix')
+    if (nsisOnly) {
+      // NSIS needs rcedit for the exe icon/version info but not the Windows
+      // SDK (makeappx/signtool), ATS dlib, or .NET runtime. Skip the full
+      // Windows bundle tool preparation and stage only rcedit.
+      const kitRoot = path.join(out, 'winCodeSign')
+      fs.mkdirSync(kitRoot, { recursive: true })
+      const rcedit = await builder.getRceditBundle(config.toolsets?.winCodeSign, resourcesDir)
+      fs.copyFileSync(rcedit.x64, path.join(kitRoot, 'rcedit-x64.exe'))
+      fs.copyFileSync(rcedit.x86, path.join(kitRoot, 'rcedit-x86.exe'))
+      toolsets.winCodeSign = kitRoot
+    } else {
+      const tools = await ensureWindowsBundleTools({ config, resourcesDir, signing: true, load: async () => builder, prepared: null })
+      const kitRoot = copyTool(path.dirname(path.dirname(tools.makeappx)), path.join(out, 'winCodeSign'))
+      if (!tools.dlib || !tools.dotnetRoot) throw new Error('Windows preparation requires the ATS dlib and paired .NET runtime')
+      fs.cpSync(path.dirname(tools.dlib), path.join(kitRoot, path.basename(path.dirname(tools.signtool))), { recursive: true })
+      const rcedit = await builder.getRceditBundle(config.toolsets?.winCodeSign, resourcesDir)
+      fs.copyFileSync(rcedit.x64, path.join(kitRoot, 'rcedit-x64.exe'))
+      fs.copyFileSync(rcedit.x86, path.join(kitRoot, 'rcedit-x86.exe'))
+      const kit = path.join(kitRoot, path.basename(path.dirname(tools.makeappx)))
+      windows = { makeappx: path.join(kit, 'makeappx.exe'), signtool: path.join(kit, 'signtool.exe'),
+        dlib: path.join(kit, 'Azure.CodeSigning.Dlib.dll'), dotnetRoot: copyTool(tools.dotnetRoot, path.join(out, 'dotnet')) }
+      toolsets.winCodeSign = kitRoot
+    }
   }
   if (formats.includes('AppImage')) {
     const appimage = await load('toolsets/appimage.js')
