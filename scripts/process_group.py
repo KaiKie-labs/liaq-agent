@@ -20,9 +20,11 @@ The drain in :func:`collect_after_terminate` is bounded on purpose. A descendant
 killed group (e.g. a detached worker that called ``setsid`` and still holds a pipe write-end)
 keeps ``communicate`` from ever seeing EOF; an unguarded drain would raise an uncaught
 ``subprocess.TimeoutExpired`` that crashes the whole check instead of reporting one job as
-timed out. On drain timeout the job is already being torn down as failed — its non-zero
-returncode is what the callers report — so we close our pipe ends and return empty diagnostics
-rather than propagating. A timeout is never reported as success.
+timed out. On drain timeout the job is already being torn down as failed, so we close our pipe
+ends and recover whatever output the drain did capture rather than propagating. A deadline hit
+is never reported as success: :func:`collect_after_terminate` maps a zero or missing returncode
+(a leader that trapped SIGTERM and exited 0, or a job that could not be reaped) to the signal
+that tore the job down.
 """
 
 from __future__ import annotations
@@ -56,6 +58,28 @@ def _drain_text(value: object) -> str:
     if isinstance(value, bytes):
         return value.decode("utf-8", "replace")
     return str(value)
+
+
+# A job that hit its deadline is torn down through :func:`terminate_process_group`: the group
+# receives SIGTERM and, if needed, SIGKILL. A leader that traps SIGTERM and exits 0 would
+# otherwise hand its own exit code back as the job's result, reporting a timed-out job as
+# SUCCESS (defect D1 / CodeRabbit MAJOR-1). Callers of this module reach
+# :func:`collect_after_terminate` only from a timeout path, so a zero-or-missing returncode
+# is mapped to the signal that tore the job down — the failure the deadline actually produced.
+_TIMED_OUT_RC = -getattr(signal, "SIGTERM", 15)
+
+
+def _reported_rc(proc: subprocess.Popen) -> int:
+    """The returncode callers report after a timeout teardown — never 0, never None.
+
+    ``None`` means the process was never reaped (e.g. SIGKILL'd but stuck in uninterruptible
+    sleep): the job still did not complete, so it still reports the teardown signal rather
+    than a fabricated success.
+    """
+    rc = proc.returncode
+    if rc is None or rc == 0:
+        return _TIMED_OUT_RC
+    return rc
 
 
 def terminate_process_group(
@@ -133,8 +157,9 @@ def collect_after_terminate(
     so an unguarded ``communicate`` would raise an uncaught ``subprocess.TimeoutExpired`` and
     crash the run. On drain timeout the job is already being torn down as failed, so we recover
     whatever output the drain did capture (the exception carries it), close our pipe ends, and
-    return instead of propagating. The non-zero returncode is what callers report, so a timeout
-    is never mistaken for success.
+    return instead of propagating. The returncode is the job's own when it is a real failure
+    code, and :func:`_reported_rc` guarantees it is never 0 or None — a deadline hit is never
+    mistaken for success, even when the leader trapped SIGTERM and exited 0.
     """
     terminate_process_group(proc)
     try:
@@ -144,5 +169,5 @@ def collect_after_terminate(
         err = _drain_text(exc.stderr)
         _close_quietly(proc.stdout)
         _close_quietly(proc.stderr)
-        return proc.returncode, out, err
-    return proc.returncode, out or "", err or ""
+        return _reported_rc(proc), out, err
+    return _reported_rc(proc), out or "", err or ""
