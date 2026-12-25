@@ -43,24 +43,38 @@ requires_posix = pytest.mark.platforms("posix")
 
 
 def _pid_gone(pid: int) -> bool:
-    """True once the pid is dead — a zombie counts as gone (died, awaiting its reaper)."""
+    """True once the pid is dead — a zombie counts as gone (died, awaiting its reaper).
+
+    ``kill(pid, 0)`` alone is not enough: on macOS it succeeds for an unreaped
+    zombie (the pid still exists in the process table), so we must distinguish
+    a live process from a dead-but-unreaped one. On /proc hosts the state field
+    reads 'Z' for a zombie; elsewhere psutil exposes the same state. A zombie
+    counts as gone because the process has exited and can no longer run.
+    """
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
         return True
     except PermissionError:
         return True
-    stat_path = Path(f"/proc/{pid}/stat")  # Linux; macOS has no /proc and reaps via launchd
-    if not stat_path.exists():
-        return False  # no /proc here (macOS), or reaped before the check: best effort not-gone
+    # kill(pid, 0) succeeded: the pid still exists. Determine whether it is a
+    # live process or an unreaped zombie, which counts as gone.
+    stat_path = Path(f"/proc/{pid}/stat")  # Linux; macOS has no /proc
+    if stat_path.exists():
+        try:
+            state = stat_path.read_text().rsplit(")", 1)[1].split()[0]
+        except (FileNotFoundError, OSError):
+            return False  # present but unreadable, or reaped between checks
+        return state == "Z"
+    # No /proc (macOS etc.): psutil exposes process state, including zombie.
     try:
-        state = stat_path.read_text().rsplit(")", 1)[1].split()[0]
-    except FileNotFoundError:
-        # Reaped between the exists() check above and this read: the pid is gone.
-        return True
-    except OSError:
-        return False  # present but unreadable: best effort, do not claim it is gone
-    return state == "Z"
+        import psutil
+    except ImportError:
+        return False  # cannot determine; best effort, do not claim gone
+    try:
+        return psutil.Process(pid).status() == psutil.STATUS_ZOMBIE
+    except (psutil.Error, OSError, ValueError):
+        return False
 
 
 def _wait_gone(pid: int, deadline_s: float = 5.0) -> bool:
@@ -437,6 +451,35 @@ def test_drain_timeout_recovers_partial_output_and_closes_pipes(monkeypatch):
     assert proc.stdout.closed and proc.stderr.closed, (
         "the drain-timeout path must close both pipe ends"
     )
+
+
+def test_drain_text_coerces_all_buffer_shapes():
+    """_drain_text must never crash on any payload CPython can park in a reader buffer.
+
+    Windows reader buffers with ``text=True`` hold strings; without it, bytes. CPython may
+    also park an exception object in a buffer. All shapes must coerce to text safely.
+    """
+    from scripts.process_group import _drain_text
+
+    assert _drain_text(None) == ""
+    assert _drain_text(b"diagnostic") == "diagnostic"
+    assert _drain_text("diagnostic") == "diagnostic"
+    assert _drain_text(b"") == ""
+    assert _drain_text("") == ""
+    # Byte chunks (binary mode buffer).
+    assert _drain_text([b"part-one", b"part-two"]) == "part-onepart-two"
+    assert _drain_text((b"a", b"b", b"c")) == "abc"
+    assert _drain_text([]) == ""
+    assert _drain_text(()) == ""
+    # String chunks (text-mode Windows buffer).
+    assert _drain_text(["part-one", "part-two"]) == "part-onepart-two"
+    assert _drain_text([""]) == ""
+    # Mixed chunks normalize to text first.
+    assert _drain_text([b"bytes", "str", b"more"]) == "bytesstrmore"
+    # Exception objects are rendered as text, never joined.
+    exc = OSError("pipe broken")
+    assert _drain_text([exc]) == str(exc)
+    assert _drain_text([b"ok", exc, "tail"]) == "ok" + str(exc) + "tail"
 
 
 # --- caller integration: both runners route through the shared teardown ----------------------

@@ -27,11 +27,13 @@ reviews:
   # Finishing Touches are user-triggered (checkbox / @coderabbitai command) and ALL
   # default to ENABLED in schema V2, so "ordinary reviews only" must be enforced
   # here rather than merely asserted. Verified V2 schema paths:
-  # reviews.finishing_touches.{autofix,fix_ci,resolve_merge_conflict}.enabled.
+  # reviews.finishing_touches.{autofix,fix_ci,resolve_merge_conflict,unit_tests}.enabled.
   finishing_touches:
     autofix:
       enabled: false
     fix_ci:
       enabled: false
     resolve_merge_conflict:
+      enabled: false
+    unit_tests:
       enabled: false

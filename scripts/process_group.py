@@ -57,18 +57,34 @@ def _close_quietly(pipe) -> None:
 
 
 def _drain_text(value: object) -> str:
-    """Coerce a captured-output payload (None, bytes, str, or a list of byte chunks) to text.
+    """Coerce a captured-output payload to text.
 
-    The list form is CPython's Windows reader-thread buffers (``Popen._stdout_buff`` /
-    ``_stderr_buff``): those threads append chunks as they read, so the drain-timeout path
-    joins whatever was captured before coercing.
+    Accepts None, bytes, str, or a list/tuple of byte/str chunks such as
+    CPython's Windows reader-thread buffers (``Popen._stdout_buff`` /
+    ``_stderr_buff``): those threads append whatever they read, so with
+    ``text=True`` the chunks can be strings rather than bytes, and CPython
+    may occasionally park an exception object in a buffer. Byte chunks are
+    decoded safely; string chunks are joined as-is; mixed chunks are
+    normalized to text first. Non-chunk values render as text and are never
+    joined, so a timed-out drain never crashes while recovering diagnostics.
     """
     if value is None:
         return ""
     if isinstance(value, (list, tuple)):
-        value = b"".join(value)
+        chunks = []
+        for chunk in value:
+            if isinstance(chunk, bytes):
+                chunks.append(chunk.decode("utf-8", "replace"))
+            elif isinstance(chunk, str):
+                chunks.append(chunk)
+            else:
+                # Exception object or other non-chunk payload: render as text.
+                chunks.append(str(chunk))
+        return "".join(chunks)
     if isinstance(value, bytes):
         return value.decode("utf-8", "replace")
+    if isinstance(value, str):
+        return value
     return str(value)
 
 
