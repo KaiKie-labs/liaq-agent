@@ -5,10 +5,6 @@
   "version": "0.0.0",
   "description": "Native desktop shell for Liaq Agent.",
   "author": "Nous Research",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/ayushfordomains/liaq-runtime.git"
-  },
   "type": "module",
   "main": "dist/electron-main.mjs",
   "engines": {
