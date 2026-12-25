@@ -91,15 +91,18 @@ module.exports = {
   },
   nsis: {
     // Per-user install: no administrator elevation required.
+    // oneClick = silent install; allowToChangeInstallationDirectory only
+    // applies to assisted (oneClick: false) installers.
     perMachine: false,
     oneClick: true,
-    allowToChangeInstallationDirectory: true,
+    allowToChangeInstallationDirectory: false,
     createDesktopShortcut: true,
     createStartMenuShortcut: true,
     shortcutName: displayName,
     runAfterFinish: false,
-    // Display the Liaq license file during install.
-    license: 'LICENSE',
+    // No license file shown during install (MSIX config doesn't set one either).
+    // LICENSE is at the repo root, not in apps/desktop, so it cannot be
+    // referenced from the NSIS config without a relative path escape.
     // NSIS installer artifact name.
     artifactName: `${artifactNamePascal}-${artifactVersionPattern}-setup-${os()}-${arch()}.${ext()}`
   }
