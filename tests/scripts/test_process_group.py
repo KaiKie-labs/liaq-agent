@@ -16,8 +16,10 @@ teardown so a pipe-holding descendant cannot crash the runners"):
 * both runners (``scripts/check::_run``, ``scripts/ci/lint_baseline.py``) route
   their timeout path through the shared teardown instead of a private copy.
 
-Process-spawning tests are POSIX-only (``os.killpg`` semantics); the Windows
-branch is covered with fakes. Nothing here may leave a process behind: every
+Process-spawning tests and the POSIX-primitive fakes carry the repo's native
+``@pytest.mark.platforms("posix")`` gate (Linux and macOS discover them; Windows
+excludes them — CodeRabbit MINOR-4); the Windows branch is covered with fakes that
+are valid on every host. Nothing here may leave a process behind: every
 spawn is torn down in ``finally``.
 """
 import importlib.util
@@ -34,8 +36,10 @@ from scripts import process_group
 from scripts.process_group import collect_after_terminate, terminate_process_group
 
 REPO = Path(__file__).resolve().parents[2]
-POSIX = sys.platform != "win32"
-requires_posix = pytest.mark.skipif(not POSIX, reason="process-group teardown is POSIX-only")
+# The repo's native host gate (tests/_fixtures/platform_gating.py): "posix" matches
+# Linux and macOS and excludes Windows, so the POSIX-primitive tests are discovered
+# on both POSIX hosts and skipped — never faked — on Windows.
+requires_posix = pytest.mark.platforms("posix")
 
 
 def _pid_gone(pid: int) -> bool:
@@ -79,12 +83,31 @@ def _popen(argv: list[str]) -> subprocess.Popen:
 
 
 def _wait_for_file(path: Path, deadline_s: float = 10.0) -> bool:
+    """Existence-only readiness gate for content-free marker files (never parsed)."""
     deadline = time.monotonic() + deadline_s
     while time.monotonic() < deadline:
         if path.exists():
             return True
         time.sleep(0.05)
     return path.exists()
+
+
+def _wait_for_pid(path: Path, deadline_s: float = 10.0) -> int:
+    """Poll a fixture pidfile until its content parses as an int, and return the pid.
+
+    Fixtures create the file before writing the pid, so existence alone can hand back
+    an empty or partial read (CodeRabbit MINOR-5); parse-then-return closes that race
+    without weakening the readiness guarantee. The last read error is raised once
+    *deadline_s elapses, so a fixture that never started fails loudly.
+    """
+    deadline = time.monotonic() + deadline_s
+    while True:
+        try:
+            return int(path.read_text().strip())
+        except (OSError, ValueError):
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(0.05)
 
 
 @requires_posix
@@ -102,9 +125,12 @@ def test_teardown_kills_whole_group_not_just_the_child(tmp_path):
     grandchild = None
     try:
         # Readiness gate: the child must have spawned (and named) its grandchild
-        # before the teardown, or the test would prove nothing.
-        assert _wait_for_file(marker), "child never named its grandchild"
-        grandchild = int(marker.read_text())
+        # before the teardown, or the test would prove nothing. Parse-then-read
+        # closes the create-then-write pidfile race (CodeRabbit MINOR-5).
+        try:
+            grandchild = _wait_for_pid(marker)
+        except OSError:
+            pytest.fail("child never named its grandchild")
         with pytest.raises(subprocess.TimeoutExpired):
             proc.communicate(timeout=0.5)
         started = time.monotonic()
@@ -161,9 +187,12 @@ def test_drain_survives_pipe_holding_escapee(tmp_path):
     escapee_pid = None
     try:
         # Readiness gate: the escapee must be up (and holding the inherited pipe)
-        # before the teardown, or the drain would have nothing to survive.
-        assert _wait_for_file(marker), "escapee never started"
-        escapee_pid = int(marker.read_text())
+        # before the teardown, or the drain would have nothing to survive. Parse-then-read
+        # closes the create-then-write pidfile race (CodeRabbit MINOR-5).
+        try:
+            escapee_pid = _wait_for_pid(marker)
+        except OSError:
+            pytest.fail("escapee never started")
         with pytest.raises(subprocess.TimeoutExpired):
             proc.communicate(timeout=0.5)
         started = time.monotonic()
@@ -216,6 +245,7 @@ def test_term_ignoring_group_is_escalated_to_sigkill(tmp_path):
 # --- bounded teardown internals (fakes: deterministic, no real processes) --------------------
 
 
+@requires_posix
 def test_final_reap_timeout_does_not_escape_teardown(monkeypatch):
     """The escalation's last ``proc.wait`` must swallow TimeoutExpired, not raise it.
 
@@ -242,6 +272,7 @@ def test_final_reap_timeout_does_not_escape_teardown(monkeypatch):
     assert signalled == [(1234, signal.SIGTERM), (1234, getattr(signal, "SIGKILL", 9))]
 
 
+@requires_posix
 def test_recycled_group_leader_is_never_signalled(monkeypatch):
     """A pgid whose leader was recycled into a different process is never signalled.
 
@@ -269,6 +300,7 @@ def test_recycled_group_leader_is_never_signalled(monkeypatch):
     assert signalled == []
 
 
+@requires_posix
 def test_non_leader_target_is_signalled_directly(monkeypatch):
     """pgid != pid means the target does not lead its group: never killpg it."""
     terminated: list[int] = []
@@ -337,6 +369,7 @@ def test_win32_taskkill_failure_falls_back_to_direct_kill(monkeypatch):
     assert killed == [4321], "a failed taskkill must fall back to killing the direct child"
 
 
+@requires_posix
 def test_drain_timeout_recovers_partial_output_and_closes_pipes(monkeypatch):
     class _FakePipe:
         def __init__(self):
@@ -358,10 +391,16 @@ def test_drain_timeout_recovers_partial_output_and_closes_pipes(monkeypatch):
 
     monkeypatch.setattr(process_group.os, "getpgid",
                         lambda pid: (_ for _ in ()).throw(OSError("already gone")))
-    rc, out, err = collect_after_terminate(_FakeProc(), drain_grace=0.1)  # ty: ignore[invalid-argument-type] -- fake stands in for a Popen
+    proc = _FakeProc()
+    rc, out, err = collect_after_terminate(proc, drain_grace=0.1)  # ty: ignore[invalid-argument-type] -- fake stands in for a Popen
     # Timeout truthfulness: the killed job's non-zero code is what callers report.
     assert rc == -15 and rc != 0
     assert out == "partial-out" and err == "partial-err"
+    # The test promises pipe cleanup: both fake ends must actually be closed
+    # (CodeRabbit MINOR-6 — the promise was previously asserted by nothing).
+    assert proc.stdout.closed and proc.stderr.closed, (
+        "the drain-timeout path must close both pipe ends"
+    )
 
 
 # --- caller integration: both runners route through the shared teardown ----------------------
