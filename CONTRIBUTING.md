@@ -1,5 +1,7 @@
 # Contributing to Liaq
 
+Liaq is the end-user product developed by [KAIKIE](https://kaikie.onrender.com), built on the Hermes Agent runtime by [Nous Research](https://nousresearch.com). This guide covers contributing to the Liaq repository (`KaiKie-labs/liaq-agent`), which ships the Hermes Agent runtime under the hood.
+
 Thank you for contributing to Liaq! This guide covers everything you need: setting up your dev environment, understanding the architecture, deciding what to build, and getting your PR merged.
 
 ---
@@ -24,10 +26,10 @@ A quick search before you build saves your time and keeps the PR queue clean —
 
 - **Search both open *and* merged PRs and issues** for your topic or error symptom — the duplicate-check in the PR template fires at review time, after you've already done the work:
   ```bash
-  gh search issues --repo ayushfordomains/liaq-runtime "<your terms>"
-  gh search prs --repo ayushfordomains/liaq-runtime --state all "<your terms>"
+  gh search issues --repo KaiKie-labs/liaq-agent "<your terms>"
+  gh search prs --repo KaiKie-labs/liaq-agent --state all "<your terms>"
   ```
-  Or use the web UI: [issues](https://github.com/ayushfordomains/liaq-runtime/issues?q=) · [PRs (all states)](https://github.com/ayushfordomains/liaq-runtime/pulls?q=is%3Apr).
+  Or use the web UI: [issues](https://github.com/KaiKie-labs/liaq-agent/issues?q=) · [PRs (all states)](https://github.com/KaiKie-labs/liaq-agent/pulls?q=is%3Apr).
 - **The issue tracker can lag the code.** Many requested features are already implemented in-tree, so also search the source (`search_files`, or your editor's grep) for the capability before proposing it.
 - **If an open PR already addresses it**, consider reviewing or improving that one instead of opening a competing duplicate.
 - **For larger work**, comment on the issue to signal you're working on it, so others don't start the same thing.
@@ -1084,7 +1086,7 @@ test(tools): add unit tests for file_operations
 
 ## Reporting Issues
 
-- Use [GitHub Issues](https://github.com/NousResearch/hermes-agent/issues)
+- Use [GitHub Issues](https://github.com/KaiKie-labs/liaq-agent/issues)
 - Include: OS, Python version, Hermes version (`hermes --version`), full error traceback
 - Include steps to reproduce
 - Check existing issues before creating duplicates
