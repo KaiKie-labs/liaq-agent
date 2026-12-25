@@ -471,3 +471,181 @@ def test_lint_baseline_runners_route_timeout_through_shared_teardown(monkeypatch
     with pytest.raises(RuntimeError, match=r"ruff failed \(exit -15\): boom"):
         lint_baseline._run_ruff(tmp_path, None, "ruff")
     assert len(collected) == 2  # both runners, both through the shared teardown
+
+
+# --- real-process regression tests for the confirmed defect fixes (D1/D2) -------------------
+# These exercise the REAL runners (scripts/check::_run, lint_baseline._run_ty) against REAL
+# subprocesses with the production deadlines compressed to test scale — the scenarios the
+# fakes above cannot prove: a leader that traps SIGTERM and exits 0 must never turn a deadline
+# hit into success (D1 / CodeRabbit MAJOR-1), and a same-group SIGTERM-ignoring descendant
+# must not survive the job's teardown (D2 / CodeRabbit MAJOR-2).
+
+
+def _write_fixture(path: Path, source: str) -> None:
+    """Write a fixture script and verify it parses before anything runs it.
+
+    A SyntaxError'd fixture can make a test pass vacuously — the child dies at startup, the
+    timeout path never runs, and an early non-zero return looks like a pass. Compiling first
+    turns that class of mistake into an immediate, obvious failure.
+    """
+    compile(source, str(path), "exec")
+    path.write_text(source, encoding="utf-8")
+
+
+def _compress_production_deadlines(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Shrink the runners' hardcoded production deadlines to test scale.
+
+    Only the clock changes — job deadline 900s/300s → 3s, the 10s post-kill drain → 2s,
+    kill-path child waits >5s → 1s — so the real ``TimeoutExpired``/``Popen.wait`` machinery
+    still fires against real processes. Call from the test body (not a fixture): the
+    live-system guard may have swapped in ``_GuardedPopen`` by fixture time, and patching the
+    ``Popen`` class here lands on whatever ``Popen`` is live then.
+    """
+    real_communicate = subprocess.Popen.communicate
+    real_wait = subprocess.Popen.wait
+
+    def communicate(self, input=None, timeout=None, *args, **kwargs):
+        if isinstance(timeout, (int, float)) and timeout > 2:
+            timeout = 3 if timeout > 60 else 2
+        return real_communicate(self, input, timeout, *args, **kwargs)
+
+    def wait(self, timeout=None, *args, **kwargs):
+        if isinstance(timeout, (int, float)) and timeout > 5:
+            timeout = 1
+        return real_wait(self, timeout, *args, **kwargs)
+
+    monkeypatch.setattr(subprocess.Popen, "communicate", communicate)
+    monkeypatch.setattr(subprocess.Popen, "wait", wait)
+
+
+@requires_posix
+def test_timed_out_job_with_sigterm_trapping_child_never_reports_success(
+    tmp_path, monkeypatch,
+):
+    """A deadline hit is never reported as success even when the child traps SIGTERM
+    and exits 0 (defect D1 / CodeRabbit MAJOR-1) — through the real ``scripts/check::_run``.
+
+    Pre-fix reproduction: ``_run`` returned the leader's post-kill returncode, so a
+    timed-out job printed ``ok`` (Mission 2 probe S1; failed at PR head 546b9b05 with
+    ``assert (None is not None or 0 != 0)``).
+    """
+    _compress_production_deadlines(monkeypatch)
+    pidfile = tmp_path / "job.pid"
+    child = tmp_path / "child.py"
+    _write_fixture(
+        child,
+        "import os, signal, time\n"
+        f"open({str(pidfile)!r}, 'w').write(str(os.getpid()))\n"
+        "signal.signal(signal.SIGALRM, lambda *_: os._exit(99))\n"
+        "signal.alarm(30)\n"
+        "signal.signal(signal.SIGTERM, lambda *_: os._exit(0))\n"
+        "while True:\n"
+        "    time.sleep(0.2)\n",
+    )
+    mod = _load_check_module()
+    job = mod._Job([sys.executable, str(child)], cwd=REPO, env={"PATH": "/usr/bin:/bin"})
+    started = time.monotonic()
+    rc, _output = mod._run(job)
+    elapsed = time.monotonic() - started
+    # Vacuous-pass guard: the compressed 3s deadline must actually have elapsed — a child
+    # that crashed at startup would return early and prove nothing about the timeout path.
+    assert elapsed >= 2.5, (
+        f"the job never reached its deadline ({elapsed:.1f}s) — the fixture crashed; "
+        "this run proves nothing about the timeout path"
+    )
+    assert rc != 0, (
+        "a timed-out job was reported as success: the SIGTERM-trapping child's exit "
+        "code masked the deadline"
+    )
+    assert elapsed < 30, f"timeout path was not bounded: {elapsed:.1f}s"
+    assert _wait_gone(int(_wait_for_pid(pidfile))), "the timed-out job's child survived"
+
+
+@requires_posix
+def test_run_ty_never_reports_sigterm_trapping_child_success(tmp_path, monkeypatch):
+    """The ``lint_baseline._run_ty`` twin of D1 (same shared drain): a trapped-SIGTERM
+    child that emitted ``[]`` before the deadline must not make the timed-out ty gate
+    return ``[]`` — a silent success (Mission 2 test 2; failed at PR head 546b9b05)."""
+    _compress_production_deadlines(monkeypatch)
+    pidfile = tmp_path / "ty.pid"
+    child = tmp_path / "child.py"
+    _write_fixture(
+        child,
+        "import os, signal, time\n"
+        f"open({str(pidfile)!r}, 'w').write(str(os.getpid()))\n"
+        "signal.signal(signal.SIGALRM, lambda *_: os._exit(99))\n"
+        "signal.alarm(30)\n"
+        "print('[]', flush=True)\n"
+        "signal.signal(signal.SIGTERM, lambda *_: os._exit(0))\n"
+        "while True:\n"
+        "    time.sleep(0.2)\n",
+    )
+    from scripts.ci import lint_baseline
+
+    started = time.monotonic()
+    with pytest.raises(RuntimeError, match=r"ty failed \(exit -15\)"):
+        lint_baseline._run_ty(tmp_path, None, [sys.executable, str(child)])
+    elapsed = time.monotonic() - started
+    assert elapsed >= 2.5, (
+        f"the ty job never reached its deadline ({elapsed:.1f}s) — the fixture crashed; "
+        "this run proves nothing about the timeout path"
+    )
+    assert _wait_gone(int(_wait_for_pid(pidfile))), "the timed-out ty child survived"
+
+
+@requires_posix
+def test_sigterm_ignoring_grandchild_does_not_survive_teardown(tmp_path, monkeypatch):
+    """A same-group grandchild that ignores SIGTERM must not survive the job's teardown
+    even when the leader traps SIGTERM and exits promptly (defect D2 / CodeRabbit
+    MAJOR-2) — through the real ``scripts/check::_run``.
+
+    Pre-fix reproduction: ``terminate_process_group`` returned as soon as the direct child
+    exited, so the SIGTERM-ignoring grandchild kept running (Mission 2 test 5; failed at
+    PR head 546b9b05 with ``timed out after 10.0s waiting for SIGTERM-ignoring grandchild``).
+    """
+    _compress_production_deadlines(monkeypatch)
+    child_pidfile = tmp_path / "child.pid"
+    gc_pidfile = tmp_path / "gc.pid"
+    gc_script = tmp_path / "gc.py"
+    child = tmp_path / "child.py"
+    _write_fixture(
+        gc_script,
+        "import os, signal, time\n"
+        f"open({str(gc_pidfile)!r}, 'w').write(str(os.getpid()))\n"
+        "signal.signal(signal.SIGALRM, lambda *_: os._exit(99))\n"
+        "signal.alarm(30)\n"
+        "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+        "devnull = os.open(os.devnull, os.O_RDWR)\n"
+        "os.dup2(devnull, 1)\n"
+        "os.dup2(devnull, 2)\n"
+        "while True:\n"
+        "    time.sleep(0.2)\n",
+    )
+    _write_fixture(
+        child,
+        "import os, signal, subprocess, sys, time\n"
+        f"open({str(child_pidfile)!r}, 'w').write(str(os.getpid()))\n"
+        "signal.signal(signal.SIGALRM, lambda *_: os._exit(99))\n"
+        "signal.alarm(30)\n"
+        f"gc = subprocess.Popen([sys.executable, {str(gc_script)!r}])\n"
+        f"open({str(gc_pidfile)!r}, 'w').write(str(gc.pid))\n"
+        "signal.signal(signal.SIGTERM, lambda *_: os._exit(0))\n"
+        "while True:\n"
+        "    time.sleep(0.2)\n",
+    )
+    mod = _load_check_module()
+    job = mod._Job([sys.executable, str(child)], cwd=REPO, env={"PATH": "/usr/bin:/bin"})
+    started = time.monotonic()
+    rc, _output = mod._run(job)
+    elapsed = time.monotonic() - started
+    assert elapsed >= 2.5, (
+        f"the job never reached its deadline ({elapsed:.1f}s) — the fixture crashed; "
+        "this run proves nothing about the timeout path"
+    )
+    assert rc != 0, "the trapping leader's exit code masked the deadline"
+    # The grandchild named itself while the job ran; the teardown must have killed it
+    # before _run returned, so this passes in milliseconds on a fixed implementation.
+    gc_pid = int(_wait_for_pid(gc_pidfile))
+    assert _wait_gone(gc_pid), (
+        f"SIGTERM-ignoring grandchild {gc_pid} survived the group teardown"
+    )
