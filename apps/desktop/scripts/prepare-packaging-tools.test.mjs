@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { afterEach, test } from 'vitest'
-import { markIconsToolsetCommonJS } from './prepare-packaging-tools.mjs'
+import { markIconsToolsetCommonJS, requiresWindowsSigningTools } from './prepare-packaging-tools.mjs'
 
 /** @type {string[]} */
 const roots = []
@@ -49,4 +49,20 @@ test('marking the icons toolset CommonJS is idempotent', () => {
   markIconsToolsetCommonJS(out)
   markIconsToolsetCommonJS(out)
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(icons, 'package.json'), 'utf8')), { type: 'commonjs' })
+})
+
+test('requiresWindowsSigningTools: nsis does not need the MSIX signing toolchain', () => {
+  assert.equal(requiresWindowsSigningTools(['nsis'], 'win32'), false)
+  assert.equal(requiresWindowsSigningTools(['dir'], 'win32'), false)
+  assert.equal(requiresWindowsSigningTools(['nsis'], 'win32', { AZURE_SIGN_ENDPOINT: 'x', AZURE_CLIENT_ID: 'y' }), true)
+})
+
+test('requiresWindowsSigningTools: msix still needs the MSIX signing toolchain', () => {
+  assert.equal(requiresWindowsSigningTools(['msix'], 'win32'), true)
+  assert.equal(requiresWindowsSigningTools(['msix', 'nsis'], 'win32'), true)
+})
+
+test('requiresWindowsSigningTools: non-Windows platforms never need it', () => {
+  assert.equal(requiresWindowsSigningTools(['msix'], 'darwin'), false)
+  assert.equal(requiresWindowsSigningTools(['nsis'], 'linux'), false)
 })

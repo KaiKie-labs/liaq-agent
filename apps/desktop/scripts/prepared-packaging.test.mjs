@@ -102,3 +102,16 @@ test('packaged formats still require the archive and icon tools', async () => {
   })
   assert.throws(() => prepared.readPackagingInputs(manifest, inputs.source, 'linux-x64'), /archive or icon tool/)
 })
+
+test('readPackagingInputs: nsis on win32-x64 does not require Windows signing tools', async () => {
+  const inputs = fixture()
+  const manifest = await prepared.publishPackagingInputs({
+    ...inputs, target: 'win32-x64', formats: ['nsis'],
+    toolsets: { sevenZip: inputs.sevenZip, icons: inputs.icons },
+    windows: null,
+  })
+  const result = prepared.readPackagingInputs(manifest, inputs.source, 'win32-x64')
+  assert.equal(result.formats, ['nsis'])
+  assert.equal(result.windows, null)
+  assert.equal(result.toolsets.winCodeSign, undefined)
+})

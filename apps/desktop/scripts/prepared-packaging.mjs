@@ -115,7 +115,9 @@ export function readPackagingInputs(manifest, source, target = `${process.platfo
       throw preparationRequired('Missing archive or icon tool selection')
     }
     const required = [result.electron, ...Object.values(result.toolsets)]
-    if (target.startsWith('win32-') && (result.formats.some(format => format !== 'dir') || result.windows)) {
+    // MSIX requires the Windows signing toolchain; NSIS does not (makensis +
+    // sevenZip, both already provisioned). Treat nsis like dir here.
+    if (target.startsWith('win32-') && (result.formats.some(format => format !== 'dir' && format !== 'nsis') || result.windows)) {
       if (!result.windows || !result.toolsets.winCodeSign) throw preparationRequired('Missing Windows tool selection')
       if (result.windows?.dotnetRoot) required.push(result.windows.dotnetRoot)
     }

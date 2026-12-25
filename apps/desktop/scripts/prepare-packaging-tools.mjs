@@ -63,7 +63,10 @@ function windowsSigningRequested(env = process.env) {
 
 /** @param {string[]} formats @param {NodeJS.Platform} [platform] @param {NodeJS.ProcessEnv} [env] @returns {boolean} */
 export function requiresWindowsSigningTools(formats, platform = process.platform, env = process.env) {
-  return platform === 'win32' && (!isUnpackedOnly(formats) || windowsSigningRequested(env))
+  // Only MSIX needs the Windows signing toolchain (makeappx/signtool/dlib/.NET).
+  // NSIS uses makensis (fetched by electron-builder itself) and sevenZip (already
+  // acquired for any non-dir format); neither needs signtool or the ATS runtime.
+  return platform === 'win32' && (formats.includes('msix') || windowsSigningRequested(env))
 }
 
 /** @param {string} from @param {string} to @returns {string} */
