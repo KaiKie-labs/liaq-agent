@@ -28,7 +28,7 @@
   "bugs": {
     "url": "https://github.com/ayushfordomains/liaq-runtime/issues"
   },
-  "homepage": "https://github.com/ayushfordomains/liaq-runtime#readme",
+  "homepage": "https://github.com/ayushfordomains/liaq-runtime",
   "devDependencies": {
     "eslint-plugin-perfectionist": "5.12.1",
     "eslint-plugin-unused-imports": "4.4.1",
