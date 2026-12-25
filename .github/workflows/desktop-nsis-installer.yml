@@ -61,7 +61,7 @@ jobs:
         working-directory: apps/desktop
         timeout-minutes: 45
         run: |
-          node ../../scripts/bundles/desktop.py \
+          python ../../scripts/bundles/desktop.py \
             --win-format ${{ env.HERMES_DESKTOP_WIN_FORMAT }} \
             --variant ${{ env.HERMES_DESKTOP_VARIANT }} \
             --work "$GITHUB_WORKSPACE/.build/desktop-job" \
