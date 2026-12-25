@@ -48,6 +48,24 @@ function installedElectronDist(source) {
   return path.join(pinnedPackageRoot(source, 'electron'), 'dist')
 }
 
+/** @param {string[]} formats @returns {boolean} */
+export function isUnpackedOnly(formats) {
+  return formats.length > 0 && formats.every(format => format === 'dir')
+}
+
+/** @param {NodeJS.ProcessEnv} [env] @returns {boolean} */
+function windowsSigningRequested(env = process.env) {
+  if (env.AZURE_SIGN_ENDPOINT && (env.AZURE_CLIENT_ID || (env.AZURE_SIGN_ACCOUNT && env.AZURE_SIGN_PROFILE))) {
+    return true
+  }
+  return env.CSC_IDENTITY_AUTO_DISCOVERY !== 'false' && Boolean(env.WIN_CSC_LINK || env.CSC_LINK)
+}
+
+/** @param {string[]} formats @param {NodeJS.Platform} [platform] @param {NodeJS.ProcessEnv} [env] @returns {boolean} */
+export function requiresWindowsSigningTools(formats, platform = process.platform, env = process.env) {
+  return platform === 'win32' && (!isUnpackedOnly(formats) || windowsSigningRequested(env))
+}
+
 /** @param {string} from @param {string} to @returns {string} */
 function copyTool(from, to) {
   fs.rmSync(to, { recursive: true, force: true })
@@ -137,33 +155,23 @@ async function acquirePackagingTools({ source, out, cache, target, formats, buil
     markIconsToolsetCommonJS(out)
   }
   let windows = null
-  if (process.platform === 'win32') {
+  if (requiresWindowsSigningTools(formats)) {
     const builder = await load('toolsets/winCodeSign.js')
-    const nsisOnly = formats.includes('nsis') && !formats.includes('msix')
-    if (nsisOnly) {
-      // NSIS needs rcedit for the exe icon/version info but not the Windows
-      // SDK (makeappx/signtool), ATS dlib, or .NET runtime. Skip the full
-      // Windows bundle tool preparation and stage only rcedit.
-      const kitRoot = path.join(out, 'winCodeSign')
-      fs.mkdirSync(kitRoot, { recursive: true })
-      const rcedit = await builder.getRceditBundle(config.toolsets?.winCodeSign, resourcesDir)
-      fs.copyFileSync(rcedit.x64, path.join(kitRoot, 'rcedit-x64.exe'))
-      fs.copyFileSync(rcedit.x86, path.join(kitRoot, 'rcedit-x86.exe'))
-      toolsets.winCodeSign = kitRoot
-      windows = {}
-    } else {
-      const tools = await ensureWindowsBundleTools({ config, resourcesDir, signing: true, load: async () => builder, prepared: null })
-      const kitRoot = copyTool(path.dirname(path.dirname(tools.makeappx)), path.join(out, 'winCodeSign'))
-      if (!tools.dlib || !tools.dotnetRoot) throw new Error('Windows preparation requires the ATS dlib and paired .NET runtime')
-      fs.cpSync(path.dirname(tools.dlib), path.join(kitRoot, path.basename(path.dirname(tools.signtool))), { recursive: true })
-      const rcedit = await builder.getRceditBundle(config.toolsets?.winCodeSign, resourcesDir)
-      fs.copyFileSync(rcedit.x64, path.join(kitRoot, 'rcedit-x64.exe'))
-      fs.copyFileSync(rcedit.x86, path.join(kitRoot, 'rcedit-x86.exe'))
-      const kit = path.join(kitRoot, path.basename(path.dirname(tools.makeappx)))
-      windows = { makeappx: path.join(kit, 'makeappx.exe'), signtool: path.join(kit, 'signtool.exe'),
-        dlib: path.join(kit, 'Azure.CodeSigning.Dlib.dll'), dotnetRoot: copyTool(tools.dotnetRoot, path.join(out, 'dotnet')) }
-      toolsets.winCodeSign = kitRoot
-    }
+    const tools = await ensureWindowsBundleTools({ config, resourcesDir, signing: true, load: async () => builder, prepared: null })
+    const kitRoot = copyTool(path.dirname(path.dirname(tools.makeappx)), path.join(out, 'winCodeSign'))
+    if (!tools.dlib || !tools.dotnetRoot) throw new Error('Windows preparation requires the ATS dlib and paired .NET runtime')
+    fs.cpSync(path.dirname(tools.dlib), path.join(kitRoot, path.basename(path.dirname(tools.signtool))), { recursive: true })
+    const rcedit = await builder.getRceditBundle(config.toolsets?.winCodeSign, resourcesDir)
+    fs.copyFileSync(rcedit.x64, path.join(kitRoot, 'rcedit-x64.exe'))
+    fs.copyFileSync(rcedit.x86, path.join(kitRoot, 'rcedit-x86.exe'))
+    const kit = path.join(kitRoot, path.basename(path.dirname(tools.makeappx)))
+    windows = { makeappx: path.join(kit, 'makeappx.exe'), signtool: path.join(kit, 'signtool.exe'),
+      dlib: path.join(kit, 'Azure.CodeSigning.Dlib.dll'), dotnetRoot: copyTool(tools.dotnetRoot, path.join(out, 'dotnet')) }
+    toolsets.winCodeSign = kitRoot
+  } else if (process.platform === 'win32') {
+    // Unpacked (dir) or non-signing Windows build: no makeappx/signtool/dlib/.NET runtime needed.
+    fs.rmSync(path.join(out, 'winCodeSign'), { recursive: true, force: true })
+    fs.rmSync(path.join(out, 'dotnet'), { recursive: true, force: true })
   }
   if (formats.includes('AppImage')) {
     const appimage = await load('toolsets/appimage.js')

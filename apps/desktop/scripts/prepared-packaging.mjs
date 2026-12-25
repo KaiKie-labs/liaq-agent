@@ -115,11 +115,9 @@ export function readPackagingInputs(manifest, source, target = `${process.platfo
       throw preparationRequired('Missing archive or icon tool selection')
     }
     const required = [result.electron, ...Object.values(result.toolsets)]
-    if (target.startsWith('win32-')) {
+    if (target.startsWith('win32-') && (result.formats.some(format => format !== 'dir') || result.windows)) {
       if (!result.windows || !result.toolsets.winCodeSign) throw preparationRequired('Missing Windows tool selection')
-      const nsisOnly = result.formats.includes('nsis') && !result.formats.includes('msix')
-      if (!nsisOnly && !result.windows.dotnetRoot) throw preparationRequired('Missing Windows tool selection')
-      if (result.windows.dotnetRoot) required.push(result.windows.dotnetRoot)
+      if (result.windows?.dotnetRoot) required.push(result.windows.dotnetRoot)
     }
     if (result.formats.includes('dmg')) {
       if (!result.dmgbuild) throw preparationRequired('Missing prepared dmgbuild')

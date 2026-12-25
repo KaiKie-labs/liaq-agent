@@ -146,6 +146,8 @@ def _build_prepared(prepared, builder_args: list[str], variant: str | None,
     win_format = os.environ.get("HERMES_DESKTOP_WIN_FORMAT", "msix")
     if win_format not in ("msix", "nsis"):
         raise ValueError(f"HERMES_DESKTOP_WIN_FORMAT must be 'msix' or 'nsis', got {win_format!r}")
+    if win_format == "nsis":
+        env["HERMES_DESKTOP_EB_CONFIG"] = "electron-builder.nsis.cjs"
     targets = {"win32": ["--win", win_format], "darwin": ["--mac", "dmg", "zip"], "linux": ["--linux", "AppImage"]}[sys.platform]
     package_args = ["--prepared", str(prepared.packager), "--native-deps", str(prepared.native),
                     *targets, f"-c.extraMetadata.version={request.version}"]
