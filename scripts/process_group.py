@@ -82,6 +82,32 @@ def _reported_rc(proc: subprocess.Popen) -> int:
     return rc
 
 
+def _start_time_fingerprint(pid: int) -> float | None:
+    """Stable per-process identity for the reuse guard (psutil create_time), or None when
+    unavailable (psutil missing, pid gone, unreadable). Discovery must never break teardown:
+    callers treat None as best effort."""
+    try:
+        import psutil
+
+        return psutil.Process(pid).create_time()
+    except Exception:
+        return None
+
+
+def _group_leader_still_ours(pid: int, baseline: float | None) -> bool:
+    """False only when a LIVE process at ``pid`` carries a different start-time fingerprint than
+    ``baseline`` — proof the pid was recycled into a different process whose group is not ours to
+    signal (mirrors terminal_backends/local.py #43044: only a live leader with a different start
+    time proves recycling). Gone or unreadable → best effort: POSIX never recycles a PGID while
+    any member of the group is alive, so a best-effort signal is safe (an empty group is ESRCH)."""
+    if baseline is None:
+        return True
+    current = _start_time_fingerprint(pid)
+    if current is None:
+        return True
+    return current == baseline
+
+
 def terminate_process_group(
     proc: subprocess.Popen,
     *,
@@ -94,6 +120,12 @@ def terminate_process_group(
     ``CREATE_NEW_PROCESS_GROUP`` on Windows), so ``proc`` leads that group and the group is the
     unit of teardown. Escalates SIGTERM -> SIGKILL and reaps ``proc``; it never raises for a job
     that will not die — the caller reports the non-zero returncode.
+
+    For a group leader the SIGKILL escalation is unconditional (defect D2 / CodeRabbit MAJOR-2):
+    a same-group descendant that ignores SIGTERM must not survive the job's teardown just because
+    the leader exited promptly. The leader is still reaped first, bounded by ``term_grace``; the
+    escalation sweep then reaches only survivors of the job's own group — POSIX never recycles a
+    PGID while any member of the group is alive, and an empty group is just ESRCH.
     """
     if sys.platform == "win32":
         try:
@@ -118,6 +150,13 @@ def terminate_process_group(
     # is somehow not a leader is signalled directly instead of killpg'ing a group that might
     # include the caller's own.
     leads_group = pgid == proc.pid
+    # PID/PGID-reuse guard (mirrors terminal_backends/local.py #43044): record the leader's
+    # start-time identity BEFORE the first signal. A group whose leader was recycled into a
+    # different process is never signalled.
+    baseline = _start_time_fingerprint(proc.pid)
+    if not _group_leader_still_ours(proc.pid, baseline):
+        return
+    sigkill = getattr(signal, "SIGKILL", signal.SIGTERM)
     try:
         if leads_group:
             os.killpg(pgid, signal.SIGTERM)  # windows-footgun: ok — POSIX-only (win32 returns above)
@@ -125,18 +164,22 @@ def terminate_process_group(
             proc.terminate()
     except OSError:
         pass
+    leader_exited = False
     try:
-        proc.wait(timeout=term_grace)
-        return
+        proc.wait(timeout=term_grace)  # bounded; reaps the leader
+        leader_exited = True
     except subprocess.TimeoutExpired:
         pass
     except OSError:
         return
-    sigkill = getattr(signal, "SIGKILL", signal.SIGTERM)
+    # Escalate. For a group leader the sweep is unconditional (D2): the leader may have exited
+    # on SIGTERM — or on its own — while a SIGTERM-ignoring descendant keeps the group alive.
+    # For a non-leader target, whose group is not ours to signal, escalate only while it is
+    # still alive after the grace wait.
     try:
         if leads_group:
             os.killpg(pgid, sigkill)  # windows-footgun: ok — POSIX-only (win32 returns above)
-        else:
+        elif not leader_exited:
             proc.kill()
     except OSError:
         pass

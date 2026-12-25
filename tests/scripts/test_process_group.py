@@ -232,11 +232,41 @@ def test_final_reap_timeout_does_not_escape_teardown(monkeypatch):
         def wait(self, timeout=None):
             raise subprocess.TimeoutExpired(cmd="x", timeout=0.1)
 
+    # The reuse guard reads the leader's start-time identity; pin it so the fake never
+    # touches whatever real process happens to own pid 1234 on the host.
+    monkeypatch.setattr(process_group, "_start_time_fingerprint", lambda pid: 1.0)
     monkeypatch.setattr(process_group.os, "getpgid", lambda pid: 1234)
     monkeypatch.setattr(process_group.os, "killpg", lambda pgid, sig: signalled.append((pgid, sig)))
     # ty: ignore below — the fake stands in for a Popen.
     terminate_process_group(_FakeProc(), term_grace=0.1, kill_grace=0.1)  # ty: ignore[invalid-argument-type] -- must not raise
     assert signalled == [(1234, signal.SIGTERM), (1234, getattr(signal, "SIGKILL", 9))]
+
+
+def test_recycled_group_leader_is_never_signalled(monkeypatch):
+    """A pgid whose leader was recycled into a different process is never signalled.
+
+    Mirrors terminal_backends/local.py #43044: only a LIVE leader with a different start-time
+    fingerprint proves the pid was recycled; once proven, the group belongs to someone else and
+    no signal may reach it.
+    """
+    signalled: list[int] = []
+    fingerprints = iter([100.0, 200.0])  # entry baseline, then the liveness re-read
+    monkeypatch.setattr(process_group, "_start_time_fingerprint", lambda pid: next(fingerprints))
+    monkeypatch.setattr(process_group.os, "getpgid", lambda pid: 1234)
+    monkeypatch.setattr(process_group.os, "killpg", lambda pgid, sig: signalled.append(pgid))
+
+    class _FakeProc:
+        pid = 1234
+        returncode = None
+
+        def wait(self, timeout=None):
+            raise AssertionError("a recycled group must be abandoned before any wait")
+
+        def terminate(self):
+            raise AssertionError("a recycled group must never be signalled")
+
+    terminate_process_group(_FakeProc())  # ty: ignore[invalid-argument-type] -- fake stands in for a Popen
+    assert signalled == []
 
 
 def test_non_leader_target_is_signalled_directly(monkeypatch):
@@ -254,6 +284,7 @@ def test_non_leader_target_is_signalled_directly(monkeypatch):
         def terminate(self):
             terminated.append(self.pid)
 
+    monkeypatch.setattr(process_group, "_start_time_fingerprint", lambda pid: 1.0)
     monkeypatch.setattr(process_group.os, "getpgid", lambda pid: 999)  # some other group
     monkeypatch.setattr(process_group.os, "killpg", lambda pgid, sig: signalled.append((pgid, sig)))
     terminate_process_group(_FakeProc(), term_grace=0.1, kill_grace=0.1)  # ty: ignore[invalid-argument-type] -- fake stands in for a Popen
