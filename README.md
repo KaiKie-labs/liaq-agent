@@ -41,8 +41,8 @@ Liaq is installed from source using the repository's own installer (`scripts/ins
 
 ```bash
 # Clone this repository
-git clone https://github.com/ayushfordomains/liaq-runtime.git
-cd liaq-runtime
+git clone https://github.com/KaiKie-labs/liaq-agent.git
+cd liaq-agent
 
 # Install Liaq (product name "liaq"; use --product hermes for Hermes)
 ./scripts/install.sh --product liaq
@@ -50,7 +50,7 @@ cd liaq-runtime
 
 The installer bootstraps its own pinned Git and uv; neither needs to be on PATH already. On Windows (native PowerShell), use `scripts/install.ps1 -Product liaq` from this checkout instead.
 
-Native Windows support is implemented but has not yet been verified on a native Windows host. If you'd rather use WSL2, the Linux procedure above works there too. Found a bug? Please [file issues](https://github.com/ayushfordomains/liaq-runtime/issues).
+Native Windows support is implemented but has not yet been verified on a native Windows host. If you'd rather use WSL2, the Linux procedure above works there too. Found a bug? Please [file issues](https://github.com/KaiKie-labs/liaq-agent/issues).
 
 ### Developer install (editable)
 
@@ -235,7 +235,7 @@ for activation, daily use, dependency changes, and leaving the environment.
 
 - 💬 [Discord](https://discord.gg/NousResearch)
 - 📚 [Skills Hub](https://agentskills.io)
-- 🐛 [Issues](https://github.com/ayushfordomains/liaq-runtime/issues)
+- 🐛 [Issues](https://github.com/KaiKie-labs/liaq-agent/issues)
 - 🔌 [computer-use-linux](https://github.com/avifenesh/computer-use-linux) — Linux desktop-control MCP server for Liaq and other MCP hosts, with AT-SPI accessibility trees, Wayland/X11 input, screenshots, and compositor window targeting.
 - 🔌 [LiaqClaw](https://github.com/AaronWong1999/hermesclaw) — Community WeChat bridge: Run Liaq Agent and OpenClaw on the same WeChat account.
 
