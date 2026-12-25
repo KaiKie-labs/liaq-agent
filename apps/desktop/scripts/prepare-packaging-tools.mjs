@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { lockImporters } from '../../../scripts/build/pnpm-lock.mjs'
 import { isMain } from './utils.mjs'
-import { publishPackagingInputs } from './prepared-packaging.mjs'
+import { publishPackagingInputs, readPackagingInputs, treeDigest } from './prepared-packaging.mjs'
 import { ensureWindowsBundleTools } from './windows-bundle-tools.mjs'
 import { prepareDmgbuild } from './prepare-dmgbuild.mjs'
 import { prepareElectronRuntime } from '../../../scripts/build/electron-runtime.mjs'
@@ -82,6 +82,48 @@ function copyTool(from, to) {
   fs.rmSync(to, { recursive: true, force: true })
   fs.cpSync(from, to, { recursive: true, verbatimSymlinks: true })
   return to
+}
+
+/** @param {string} from @param {string} to @returns {{ path: string, digest: string | null }} */
+export function syncDirectoryTool(from, to) {
+  try {
+    if (fs.lstatSync(to).isDirectory()) {
+      const versionFile = path.join(from, 'version')
+      const targetVersion = path.join(to, 'version')
+      if (!fs.existsSync(versionFile) || fs.readFileSync(versionFile, 'utf8') === fs.readFileSync(targetVersion, 'utf8')) {
+        const digest = treeDigest(to)
+        if (treeDigest(from) === digest) return { path: to, digest }
+      }
+    }
+  } catch {
+    return { path: copyTool(from, to), digest: null }
+  }
+  return { path: copyTool(from, to), digest: null }
+}
+
+/**
+ * Read electron-builder.env from the desktop dir and overlay it onto env with
+ * dotenv expansion. Missing file returns env unchanged.
+ * @param {string} source @param {NodeJS.ProcessEnv} [env] @param {string} [envDir] @returns {NodeJS.ProcessEnv}
+ */
+export function resolveBuilderEnv(source, env = process.env, envDir = path.join(source, 'apps/desktop')) {
+  const envFile = path.join(envDir, 'electron-builder.env')
+  let data
+  try {
+    data = fs.readFileSync(envFile, 'utf8')
+  } catch (error) {
+    if (/** @type {NodeJS.ErrnoException} */ (error).code === 'ENOENT') return env
+    throw error
+  }
+  const require = createRequire(path.join(pinnedPackageRoot(source, 'app-builder-lib'), 'package.json'))
+  const parsed = require('dotenv').parse(data)
+  /** @type {NodeJS.ProcessEnv} */
+  const effective = { ...env }
+  for (const [key, value] of Object.entries(parsed)) {
+    if (!Object.prototype.hasOwnProperty.call(effective, key)) effective[key] = value
+  }
+  require('dotenv-expand').expand({ parsed, processEnv: effective })
+  return effective
 }
 
 /**

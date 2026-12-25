@@ -54,7 +54,7 @@ test('marking the icons toolset CommonJS is idempotent', () => {
 test('requiresWindowsSigningTools: nsis does not need the MSIX signing toolchain', () => {
   assert.equal(requiresWindowsSigningTools(['nsis'], 'win32'), false)
   assert.equal(requiresWindowsSigningTools(['dir'], 'win32'), false)
-  assert.equal(requiresWindowsSigningTools(['nsis'], 'win32', { AZURE_SIGN_ENDPOINT: 'x', AZURE_CLIENT_ID: 'y' }), true)
+  assert.equal(requiresWindowsSigningTools(['nsis'], 'win32', { AZURE_SIGN_ENDPOINT: 'x', AZURE_SIGN_ACCOUNT: 'y', AZURE_SIGN_PROFILE: 'z' }), true)
 })
 
 test('requiresWindowsSigningTools: msix still needs the MSIX signing toolchain', () => {

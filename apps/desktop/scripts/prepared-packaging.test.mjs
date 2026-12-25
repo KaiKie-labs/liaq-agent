@@ -111,7 +111,7 @@ test('readPackagingInputs: nsis on win32-x64 does not require Windows signing to
     windows: null,
   })
   const result = prepared.readPackagingInputs(manifest, inputs.source, 'win32-x64')
-  assert.equal(result.formats, ['nsis'])
+  assert.deepEqual(result.formats, ['nsis'])
   assert.equal(result.windows, null)
   assert.equal(result.toolsets.winCodeSign, undefined)
 })
