@@ -70,6 +70,7 @@ jobs:
       - name: Locate the NSIS installer
         id: locate
         shell: pwsh
+        working-directory: apps/desktop
         run: |
           $installer = Get-ChildItem -LiteralPath release -Filter '*.exe' -Recurse |
             Where-Object { $_.Name -like '*setup*' -and $_.Name -notlike '*uninstall*' } |
@@ -85,7 +86,7 @@ jobs:
       - name: Upload NSIS installer artifact
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: liaison-nsis-installer-${{ github.run_attempt }}
+          name: liaq-nsis-installer-${{ github.run_attempt }}
           path: ${{ steps.locate.outputs.nsis-installer }}
           retention-days: 30
           if-no-files-found: error
