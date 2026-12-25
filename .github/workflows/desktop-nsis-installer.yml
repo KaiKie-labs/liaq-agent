@@ -64,6 +64,7 @@ jobs:
           python ../../scripts/bundles/desktop.py \
             --win-format ${{ env.HERMES_DESKTOP_WIN_FORMAT }} \
             --variant ${{ env.HERMES_DESKTOP_VARIANT }} \
+            --commit ${{ github.sha }} \
             --work "$GITHUB_WORKSPACE/.build/desktop-job" \
             --cache "$GITHUB_WORKSPACE/.cache/desktop-inputs"
 
