@@ -121,6 +121,7 @@ def _add_engine(repo: Path, checker: bool = True) -> list[str]:
                   if not (repo / tree).exists()})
     if checker:
         shutil.copy2(REPO / "scripts/check", repo / "scripts/check")
+        shutil.copy2(REPO / "scripts/process_group.py", repo / "scripts/process_group.py")
         shutil.copytree(REPO / "scripts/code_health", repo / "scripts/code_health",
                         ignore=shutil.ignore_patterns("__pycache__"), dirs_exist_ok=True)
         (repo / "scripts/move").mkdir(exist_ok=True)
