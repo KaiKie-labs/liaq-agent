@@ -249,6 +249,35 @@ def test_term_ignoring_group_is_escalated_to_sigkill(tmp_path):
             proc.wait(timeout=10)
 
 
+@requires_posix
+def test_wait_leader_exit_unreaped_pins_pgid_by_not_reaping(tmp_path):
+    """The PGID-reuse guard: the leader-exit wait must NOT reap the leader.
+
+    ``terminate_process_group``'s SIGKILL sweep signals the group by its NUMERIC pgid. If
+    the leader were reaped and the group emptied first, the kernel could recycle that pgid
+    for an unrelated successor group and the sweep would signal strangers.
+    ``_wait_leader_exit_unreaped`` therefore waits for the leader to exit while leaving it
+    an unreaped zombie, whose still-allocated pid pins the pgid for the sweep (verified on
+    Linux: a zombie alone pins an otherwise-empty group's pgid; a reaped empty group frees
+    it). This test pins that contract directly.
+    """
+    child = tmp_path / "child.py"
+    _write_fixture(child, "import os\nos._exit(0)\n")  # exits immediately -> zombie
+    proc = _popen([sys.executable, str(child)])
+    try:
+        process_group._wait_leader_exit_unreaped(proc, grace=5.0)
+        # Contract: the helper returns once the leader has exited but has NOT reaped it, so
+        # returncode stays None and the pid remains allocated as a zombie (pgid pinned). Our
+        # own child cannot be reaped by anyone else, so "returncode None + pid exited" is
+        # necessarily zombie, not gone.
+        assert proc.returncode is None, "the leader-exit wait must not reap the leader"
+        assert _pid_gone(proc.pid), "the child should have exited (a zombie counts as gone)"
+    finally:
+        if proc.poll() is None:  # reap the zombie (or kill it if somehow still alive)
+            proc.kill()
+        proc.wait(timeout=10)
+
+
 # --- bounded teardown internals (fakes: deterministic, no real processes) --------------------
 
 
@@ -542,10 +571,13 @@ def test_timed_out_job_with_sigterm_trapping_child_never_reports_success(
     _write_fixture(
         child,
         "import os, signal, time\n"
-        f"open({str(pidfile)!r}, 'w').write(str(os.getpid()))\n"
         "signal.signal(signal.SIGALRM, lambda *_: os._exit(99))\n"
         "signal.alarm(30)\n"
+        # Readiness is published ONLY after the SIGTERM handler is installed: a gate that
+        # opens before the handler exists lets the child die by default disposition and
+        # the trap is never exercised (CodeRabbit readiness finding).
         "signal.signal(signal.SIGTERM, lambda *_: os._exit(0))\n"
+        f"open({str(pidfile)!r}, 'w').write(str(os.getpid()))\n"
         "while True:\n"
         "    time.sleep(0.2)\n",
     )
@@ -579,11 +611,12 @@ def test_run_ty_never_reports_sigterm_trapping_child_success(tmp_path, monkeypat
     _write_fixture(
         child,
         "import os, signal, time\n"
-        f"open({str(pidfile)!r}, 'w').write(str(os.getpid()))\n"
         "signal.signal(signal.SIGALRM, lambda *_: os._exit(99))\n"
         "signal.alarm(30)\n"
         "print('[]', flush=True)\n"
         "signal.signal(signal.SIGTERM, lambda *_: os._exit(0))\n"
+        # Readiness last, after the handler is installed (see the D1 fixture above).
+        f"open({str(pidfile)!r}, 'w').write(str(os.getpid()))\n"
         "while True:\n"
         "    time.sleep(0.2)\n",
     )
@@ -618,25 +651,40 @@ def test_sigterm_ignoring_grandchild_does_not_survive_teardown(tmp_path, monkeyp
     _write_fixture(
         gc_script,
         "import os, signal, time\n"
-        f"open({str(gc_pidfile)!r}, 'w').write(str(os.getpid()))\n"
         "signal.signal(signal.SIGALRM, lambda *_: os._exit(99))\n"
         "signal.alarm(30)\n"
         "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
         "devnull = os.open(os.devnull, os.O_RDWR)\n"
         "os.dup2(devnull, 1)\n"
         "os.dup2(devnull, 2)\n"
+        # The grandchild's OWN readiness acknowledgement, published only after SIG_IGN is
+        # installed: a later reader then knows the ignore disposition is in effect, which
+        # a pid the parent merely observed via Popen() can never prove.
+        f"open({str(gc_pidfile)!r}, 'w').write(str(os.getpid()))\n"
         "while True:\n"
         "    time.sleep(0.2)\n",
     )
     _write_fixture(
         child,
         "import os, signal, subprocess, sys, time\n"
-        f"open({str(child_pidfile)!r}, 'w').write(str(os.getpid()))\n"
         "signal.signal(signal.SIGALRM, lambda *_: os._exit(99))\n"
         "signal.alarm(30)\n"
         f"gc = subprocess.Popen([sys.executable, {str(gc_script)!r}])\n"
-        f"open({str(gc_pidfile)!r}, 'w').write(str(gc.pid))\n"
+        # Gate on the grandchild's OWN readiness ack — written only after its SIG_IGN is
+        # installed — never on Popen() returning: the parent observing a pid says nothing
+        # about the grandchild's signal state. Bounded (10s) so a crashed grandchild fails
+        # the fixture loudly via the test's pidfile wait instead of wedging silently. The
+        # job's compressed deadline runs during the job's own lifetime; this gate completes
+        # inside it, so teardown can never race the grandchild's startup.
+        f"gc_ack = {str(gc_pidfile)!r}\n"
+        "for _ in range(200):\n"
+        "    if os.path.exists(gc_ack):\n"
+        "        break\n"
+        "    time.sleep(0.05)\n"
+        # The leader's own readiness is published last: SIGTERM handler installed, then
+        # the pidfile, so any gate that opens on this file sees a trap-ready leader.
         "signal.signal(signal.SIGTERM, lambda *_: os._exit(0))\n"
+        f"open({str(child_pidfile)!r}, 'w').write(str(os.getpid()))\n"
         "while True:\n"
         "    time.sleep(0.2)\n",
     )

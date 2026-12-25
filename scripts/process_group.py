@@ -20,11 +20,15 @@ The drain in :func:`collect_after_terminate` is bounded on purpose. A descendant
 killed group (e.g. a detached worker that called ``setsid`` and still holds a pipe write-end)
 keeps ``communicate`` from ever seeing EOF; an unguarded drain would raise an uncaught
 ``subprocess.TimeoutExpired`` that crashes the whole check instead of reporting one job as
-timed out. On drain timeout the job is already being torn down as failed, so we close our pipe
-ends and recover whatever output the drain did capture rather than propagating. A deadline hit
-is never reported as success: :func:`collect_after_terminate` maps a zero or missing returncode
-(a leader that trapped SIGTERM and exited 0, or a job that could not be reaped) to the signal
-that tore the job down.
+timed out. On drain timeout the job is already being torn down as failed, so we recover
+whatever output the drain did capture rather than propagating: on POSIX we also close our
+pipe ends (the selector runs in this thread, so no reader can be blocked on them), while on
+Windows CPython's daemon reader threads own the pipes and the ``TimeoutExpired`` it raises
+carries no output there, so the already-captured bytes are recovered from the reader buffers
+and the handles are deliberately left to the threads instead of closed under a blocked
+reader. A deadline hit is never reported as success: :func:`collect_after_terminate` maps a
+zero or missing returncode (a leader that trapped SIGTERM and exited 0, or a job that could
+not be reaped) to the signal that tore the job down.
 """
 
 from __future__ import annotations
@@ -33,6 +37,7 @@ import os
 import signal
 import subprocess
 import sys
+import time
 
 __all__ = ["collect_after_terminate", "terminate_process_group"]
 
@@ -52,9 +57,16 @@ def _close_quietly(pipe) -> None:
 
 
 def _drain_text(value: object) -> str:
-    """Coerce a ``TimeoutExpired`` output/stderr payload (None, bytes or str) to text."""
+    """Coerce a captured-output payload (None, bytes, str, or a list of byte chunks) to text.
+
+    The list form is CPython's Windows reader-thread buffers (``Popen._stdout_buff`` /
+    ``_stderr_buff``): those threads append chunks as they read, so the drain-timeout path
+    joins whatever was captured before coercing.
+    """
     if value is None:
         return ""
+    if isinstance(value, (list, tuple)):
+        value = b"".join(value)
     if isinstance(value, bytes):
         return value.decode("utf-8", "replace")
     return str(value)
@@ -113,6 +125,55 @@ def _group_leader_still_ours(pid: int, baseline: float | None) -> bool:
     return current == baseline
 
 
+def _is_zombie(pid: int) -> bool:
+    """True when ``pid`` is an exited-but-unreaped child (a zombie), False otherwise.
+
+    Best effort: ``False`` when the platform cannot tell (no ``/proc``, psutil absent),
+    which callers must read as "keep waiting" — never as "safe to reap". This is a latency
+    optimization only; the caller's safety comes from never reaping, not from this answer,
+    so a false negative costs time but never correctness.
+    """
+    # Linux (and any /proc host): the state field is the first token after the last ')'.
+    # A zombie reads 'Z'; a live process reads 'R'/'S'/'D'/etc.
+    try:
+        with open(f"/proc/{pid}/stat", "rb") as fh:
+            stat = fh.read().decode("ascii", "replace")
+        return stat.rsplit(")", 1)[1].split()[0] == "Z"
+    except (OSError, IndexError):
+        pass
+    # psutil fallback for hosts without /proc that still expose process state.
+    try:
+        import psutil
+    except ImportError:
+        return False
+    try:
+        return psutil.Process(pid).status() == psutil.STATUS_ZOMBIE
+    except (psutil.Error, OSError, ValueError):
+        return False
+
+
+def _wait_leader_exit_unreaped(proc: subprocess.Popen, grace: float) -> None:
+    """Wait up to ``grace`` for ``proc`` to exit WITHOUT reaping it.
+
+    The leader is deliberately left as an exited-but-unreaped zombie (or, if it never
+    exits, simply stays alive) so its pid — and therefore its numeric PGID — stays
+    allocated. That pins the process group against recycling for the caller's SIGKILL
+    sweep, which can then only ever reach the original group's members: a fully-reaped
+    empty group would free its pgid for reuse, but an unreaped leader, even alone in an
+    otherwise-empty group, does not (verified on Linux).
+
+    Exit is detected best-effort via :func:`_is_zombie` so the common case returns as
+    soon as the leader dies; when neither ``/proc`` nor psutil can tell, the wait runs
+    the full ``grace``. Never a hang: the loop is bounded by ``grace`` and a missed
+    detection only costs latency, not safety.
+    """
+    deadline = time.monotonic() + grace
+    while time.monotonic() < deadline:
+        if _is_zombie(proc.pid):
+            return
+        time.sleep(0.05)
+
+
 def terminate_process_group(
     proc: subprocess.Popen,
     *,
@@ -128,9 +189,10 @@ def terminate_process_group(
 
     For a group leader the SIGKILL escalation is unconditional (defect D2 / CodeRabbit MAJOR-2):
     a same-group descendant that ignores SIGTERM must not survive the job's teardown just because
-    the leader exited promptly. The leader is still reaped first, bounded by ``term_grace``; the
-    escalation sweep then reaches only survivors of the job's own group — POSIX never recycles a
-    PGID while any member of the group is alive, and an empty group is just ESRCH.
+    the leader exited promptly. To keep that numeric-pgid sweep safe against PGID reuse, the
+    leader is left UNREAPED (a zombie) through it — bounded by ``term_grace`` — and reaped only
+    afterwards: an unreaped leader pins its pgid, so the group cannot be recycled and the sweep
+    can only ever reach the job's own group (see :func:`_wait_leader_exit_unreaped`).
     """
     if sys.platform == "win32":
         try:
@@ -174,29 +236,53 @@ def terminate_process_group(
             proc.terminate()
     except OSError:
         pass
-    leader_exited = False
-    try:
-        proc.wait(timeout=term_grace)  # bounded; reaps the leader
-        leader_exited = True
-    except subprocess.TimeoutExpired:
-        pass
-    except OSError:
-        return
-    # Escalate. For a group leader the sweep is unconditional (D2): the leader may have exited
-    # on SIGTERM — or on its own — while a SIGTERM-ignoring descendant keeps the group alive.
-    # For a non-leader target, whose group is not ours to signal, escalate only while it is
-    # still alive after the grace wait.
-    try:
-        if leads_group:
+    if leads_group:
+        # PGID-reuse-safe escalation: keep the leader UNREAPED through the SIGKILL sweep.
+        #
+        # The sweep signals the group by its NUMERIC pgid. If the leader were reaped and the
+        # group emptied first, the kernel could recycle that pgid for an unrelated successor
+        # group and the sweep would signal strangers. An exited-but-UNREAPED leader (a
+        # zombie) keeps its pid — and therefore its pgid — allocated, pinning the group for
+        # the sweep's duration (verified on Linux: a zombie alone pins an otherwise-empty
+        # group's pgid; a fully-reaped empty group frees it for reuse). So we wait for the
+        # leader to exit WITHOUT reaping it, sweep, and only then reap.
+        #
+        # Exit detection (:func:`_is_zombie`) is a latency optimization so the common case
+        # returns as soon as the leader dies; safety comes from never reaping here, so a
+        # missed detection merely runs the full grace — it never signals a stray group and
+        # never hangs (the loop is bounded by ``term_grace``).
+        _wait_leader_exit_unreaped(proc, term_grace)
+        # For a group leader the sweep is unconditional (D2): the leader may have exited on
+        # SIGTERM — or on its own — while a SIGTERM-ignoring descendant keeps the group alive.
+        try:
             os.killpg(pgid, sigkill)  # windows-footgun: ok — POSIX-only (win32 returns above)
-        elif not leader_exited:
-            proc.kill()
-    except OSError:
-        pass
+        except OSError:
+            pass
+    else:
+        # Non-leader target: its group is not ours to signal, so there is no group sweep and
+        # no pgid-reuse exposure. Popen.send_signal guards pid recycling (bpo-38630), so
+        # reap-then-kill is safe; escalate only while the target is still alive.
+        leader_exited = False
+        try:
+            proc.wait(timeout=term_grace)  # bounded; reaps the leader
+            leader_exited = True
+        except subprocess.TimeoutExpired:
+            pass
+        except OSError:
+            return
+        if not leader_exited:
+            try:
+                proc.kill()
+            except OSError:
+                pass
+    # Reap. Leader case: the zombie pinned through the sweep is reaped here (its exit status
+    # becomes returncode). Non-leader case: a no-op when the target already exited above.
+    # Bounded; an unreaped SIGKILL'd child (e.g. uninterruptible sleep) leaves returncode
+    # None, which _reported_rc maps to the teardown signal rather than a fabricated success.
     try:
         proc.wait(timeout=kill_grace)  # windows-footgun: ok — POSIX-only (win32 returns above)
     except (subprocess.TimeoutExpired, OSError):
-        pass  # SIGKILL'd but still unreaped (e.g. uninterruptible sleep); caller reports returncode
+        pass
 
 
 def collect_after_terminate(
@@ -218,9 +304,28 @@ def collect_after_terminate(
     try:
         out, err = proc.communicate(timeout=drain_grace)
     except subprocess.TimeoutExpired as exc:
-        out = _drain_text(exc.output)
-        err = _drain_text(exc.stderr)
-        _close_quietly(proc.stdout)
-        _close_quietly(proc.stderr)
+        # CPython attaches the bytes captured so far to TimeoutExpired.output/.stderr on
+        # POSIX (_check_timeout builds them from the selector buffers), but NOT on
+        # Windows: there communicate() reads the pipes in daemon reader threads and raises
+        # a bare TimeoutExpired while those threads stay blocked, with whatever they
+        # already read parked in the Popen's private _stdout_buff/_stderr_buff lists.
+        # Recover from those buffers as a best effort — CPython internal API present across
+        # the supported range (verified on 3.12-3.14; the threaded Windows communicate and
+        # its buffers date to 3.8). The getattr form yields no diagnostics rather than
+        # crashing if a release ever drops them, so a timed-out job never loses output its
+        # readers already captured, and subclasses omitting the attributes are safe.
+        out = _drain_text(getattr(exc, "output", None)) or _drain_text(getattr(proc, "_stdout_buff", None))
+        err = _drain_text(getattr(exc, "stderr", None)) or _drain_text(getattr(proc, "_stderr_buff", None))
+        if sys.platform != "win32":
+            # POSIX: communicate() reads through a selector in THIS thread — no reader
+            # thread can still be blocked on these pipes, so closing them is safe.
+            _close_quietly(proc.stdout)
+            _close_quietly(proc.stderr)
+        # Windows: the daemon reader threads own these pipe handles. A thread that already
+        # finished closed its own pipe; a thread still blocked on a surviving writer must
+        # not have its handle closed underneath it — that races the blocked read (and
+        # CPython's buffered reader is not thread-safe) and can wedge past the drain
+        # deadline this call advertises. Leave the handles to the reader threads /
+        # interpreter exit: a bounded failure, not an unbounded join.
         return _reported_rc(proc), out, err
     return _reported_rc(proc), out or "", err or ""

@@ -12,7 +12,8 @@
 #
 # The bot stays summonable on demand: comment `@coderabbitai review` on any PR to
 # request a one-off review, or `@coderabbitai ignore` to mute it on a PR it has
-# already joined. Ordinary reviews only — no Autofix/Coding features are enabled.
+# already joined. This file governs automatic REVIEWS; the Finishing Touches below
+# are pinned off so the bot never edits code, fixes CI, or resolves merge conflicts.
 reviews:
   auto_review:
     enabled: true
@@ -23,3 +24,14 @@ reviews:
     # entries are unanchored regexes — anchor for an exact match.
     base_branches:
       - "^recovery/codespace-4j4gwjp697qr2qg55$"
+  # Finishing Touches are user-triggered (checkbox / @coderabbitai command) and ALL
+  # default to ENABLED in schema V2, so "ordinary reviews only" must be enforced
+  # here rather than merely asserted. Verified V2 schema paths:
+  # reviews.finishing_touches.{autofix,fix_ci,resolve_merge_conflict}.enabled.
+  finishing_touches:
+    autofix:
+      enabled: false
+    fix_ci:
+      enabled: false
+    resolve_merge_conflict:
+      enabled: false
