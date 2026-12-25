@@ -141,16 +141,39 @@ export function markIconsToolsetCommonJS(out) {
 /**
  * Acquire bytes without signing credentials. Builder modules are loaded only
  * after the explicit cache root has been selected, before their lazy state runs.
- * @param {{ source: string, out: string, cache: string, target?: string, formats?: string[], dmgbuild?: string }} options
+ * @param {{ source: string, out: string, cache: string, target?: string, formats?: string[], dmgbuild?: string, reuse?: boolean }} options
  * @returns {Promise<string>}
  */
-async function preparePackagingTools({ source, out, cache, target = `${process.platform}-${process.arch}`, formats, dmgbuild }) {
+async function preparePackagingTools({ source, out, cache, target = `${process.platform}-${process.arch}`, formats, dmgbuild, reuse = false }) {
   source = fs.realpathSync(source)
   out = path.resolve(out)
   cache = path.resolve(cache)
   fs.mkdirSync(out, { recursive: true })
-  fs.rmSync(path.join(out, 'prepared.json'), { force: true })
   packagingTargetArch(target)
+  const manifest = path.join(out, 'prepared.json')
+  let needWindowsTools = false
+  try {
+    const signingEnv = process.platform === 'win32' && isUnpackedOnly(formats)
+      ? resolveBuilderEnv(source)
+      : process.env
+    needWindowsTools = requiresWindowsSigningTools(formats, process.platform, signingEnv)
+  } catch (error) {
+    fs.rmSync(manifest, { force: true })
+    throw error
+  }
+  if (reuse && target === `${process.platform}-${process.arch}` && isUnpackedOnly(formats) && !process.env.CUSTOM_DMGBUILD_PATH) {
+    try {
+      const prepared = readPackagingInputs(manifest, source, target)
+      if (isUnpackedOnly(prepared.formats)
+          && Boolean(prepared.windows) === needWindowsTools
+          && fs.lstatSync(prepared.electron).isDirectory()) {
+        return fs.realpathSync(manifest)
+      }
+    } catch {
+      // Stale, missing, or damaged receipts fall through to fresh preparation below.
+    }
+  }
+  fs.rmSync(manifest, { force: true })
   const builderRoot = pinnedPackageRoot(source, 'app-builder-lib')
   pinnedPackageRoot(source, 'electron-builder')
   const require = createRequire(path.join(source, 'apps/desktop/package.json'))
@@ -168,7 +191,7 @@ async function preparePackagingTools({ source, out, cache, target = `${process.p
     // stale redirect that a fresh request passes. Its cache keeps what already arrived, so a retry
     // fetches only what failed, here instead of failing the whole build (or install, or update).
     return await retryTransient(
-      () => acquirePackagingTools({ source, out, cache, target, formats, builderRoot, config, dmgbuild: dmg }),
+      () => acquirePackagingTools({ source, out, cache, target, formats, builderRoot, config, dmgbuild: dmg, needWindowsTools }),
       { label: 'Acquiring packaging tools' })
   } finally {
     if (previousCache === undefined) delete process.env.ELECTRON_BUILDER_CACHE
@@ -177,29 +200,34 @@ async function preparePackagingTools({ source, out, cache, target = `${process.p
 }
 
 /**
- * @param {{ source: string, out: string, cache: string, target: string, formats: string[], builderRoot: string, config: import('app-builder-lib').Configuration, dmgbuild: string | null }} options
+ * @param {{ source: string, out: string, cache: string, target: string, formats: string[], builderRoot: string, config: import('app-builder-lib').Configuration, dmgbuild: string | null, needWindowsTools: boolean }} options
  * @returns {Promise<string>}
  */
-async function acquirePackagingTools({ source, out, cache, target, formats, builderRoot, config, dmgbuild }) {
+async function acquirePackagingTools({ source, out, cache, target, formats, builderRoot, config, dmgbuild, needWindowsTools }) {
   /** @param {string} relative */
   const load = (relative) => import(pathToFileURL(path.join(builderRoot, 'dist', relative)).href)
-  const [electronGet, sevenZip, icons] = await Promise.all([
-    load('util/electronGet.js'), load('toolsets/7zip.js'), load('toolsets/icons.js'),
-  ])
   const resourcesDir = path.join(source, 'apps/desktop', config.directories?.buildResources || 'build')
-  // An unpacked (dir) build neither archives nor converts icons (the committed .icns/.ico pass
-  // through), and on the host arch it can use the lock-verified runtime install.js already unpacked.
-  // Fetching those GitHub release assets anyway failed `--dir` whenever one of them 504'd.
-  const unpackedOnly = formats.every(format => format === 'dir')
+  // An unpacked (dir) build neither archives, converts icons, nor signs/packs MSIX (unless signing env is set),
+  // and on the host arch it reuses the lock-verified runtime install.js already unpacked.
+  const unpackedOnly = isUnpackedOnly(formats)
   const hostRuntime = unpackedOnly && packagingTargetArch(target) === process.arch
   const [archive, archiveTool, iconTools] = await Promise.all([
-    hostRuntime ? null : electronGet.downloadElectronArtifactZip({ version: config.electronVersion, platformName: process.platform,
-      arch: packagingTargetArch(target), artifactName: 'electron', cacheDir: path.join(cache, 'electron') }),
-    unpackedOnly ? null : sevenZip.getPath7za(),
-    unpackedOnly ? null : icons.getIconsToolsetPath(config.toolsets?.icons, resourcesDir),
+    hostRuntime ? null : load('util/electronGet.js').then(electronGet =>
+      electronGet.downloadElectronArtifactZip({ version: config.electronVersion, platformName: process.platform,
+        arch: packagingTargetArch(target), artifactName: 'electron', cacheDir: path.join(cache, 'electron') })),
+    unpackedOnly ? null : load('toolsets/7zip.js').then(sevenZip => sevenZip.getPath7za()),
+    unpackedOnly ? null : load('toolsets/icons.js').then(icons => icons.getIconsToolsetPath(config.toolsets?.icons, resourcesDir)),
   ])
-  const electron = hostRuntime ? copyTool(installedElectronDist(source), path.join(out, 'electron'))
-    : copyTool(/** @type {string} */ (archive), path.join(out, 'electron.zip'))
+  /** @type {Map<string, string>} */
+  const digests = new Map()
+  let electron
+  if (hostRuntime) {
+    const synced = syncDirectoryTool(installedElectronDist(source), path.join(out, 'electron'))
+    electron = synced.path
+    if (synced.digest) digests.set(electron, synced.digest)
+  } else {
+    electron = copyTool(/** @type {string} */ (archive), path.join(out, 'electron.zip'))
+  }
   /** @type {import('./prepared-packaging.mjs').PackagingToolsets} */
   const toolsets = {}
   if (archiveTool) toolsets.sevenZip = copyTool(path.dirname(path.dirname(archiveTool)), path.join(out, 'sevenZip'))
@@ -208,7 +236,7 @@ async function acquirePackagingTools({ source, out, cache, target, formats, buil
     markIconsToolsetCommonJS(out)
   }
   let windows = null
-  if (requiresWindowsSigningTools(formats)) {
+  if (needWindowsTools) {
     const builder = await load('toolsets/winCodeSign.js')
     const tools = await ensureWindowsBundleTools({ config, resourcesDir, signing: true, load: async () => builder, prepared: null })
     const kitRoot = copyTool(path.dirname(path.dirname(tools.makeappx)), path.join(out, 'winCodeSign'))
@@ -236,14 +264,14 @@ async function acquirePackagingTools({ source, out, cache, target, formats, buil
     const fpm = await load('toolsets/fpm.js')
     toolsets.fpm = copyTool(path.dirname(await fpm.getFpmPath(config.toolsets?.fpm, resourcesDir)), path.join(out, 'fpm'))
   }
-  return publishPackagingInputs({ source, out, target, formats, electron, toolsets, windows, dmgbuild })
+  return publishPackagingInputs({ source, out, target, formats, electron, toolsets, windows, dmgbuild, digests })
 }
 
 if (isMain(import.meta.url)) {
   const { values } = parseArgs({ options: {
     source: { type: 'string' }, out: { type: 'string' }, cache: { type: 'string' }, target: { type: 'string' },
-    format: { type: 'string', multiple: true }, dmgbuild: { type: 'string' },
+    format: { type: 'string', multiple: true }, dmgbuild: { type: 'string' }, reuse: { type: 'boolean', default: false },
   } })
-  if (!values.source || !values.out || !values.cache) throw new Error('Usage: prepare-packaging-tools.mjs --source REPO --out WORK/packager --cache CACHE/packager [--target same-OS-target] [--format FORMAT] [--dmgbuild PM_BINARY]')
-  console.log(await preparePackagingTools({ source: values.source, out: values.out, cache: values.cache, target: values.target, formats: values.format, dmgbuild: values.dmgbuild }))
+  if (!values.source || !values.out || !values.cache) throw new Error('Usage: prepare-packaging-tools.mjs --source REPO --out WORK/packager --cache CACHE/packager [--target same-OS-target] [--format FORMAT] [--dmgbuild PM_BINARY] [--reuse]')
+  console.log(await preparePackagingTools({ source: values.source, out: values.out, cache: values.cache, target: values.target, formats: values.format, dmgbuild: values.dmgbuild, reuse: values.reuse }))
 }
