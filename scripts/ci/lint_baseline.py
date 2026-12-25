@@ -225,22 +225,41 @@ def _run_ruff(cwd: Path, files: list[str] | None, ruff_bin: str) -> str:
         if not files:
             return "[]"
         cmd.extend(["--", *files])
-    proc = subprocess.run(
+    # Same runner shape as _run_ty: own process group, and a timeout tears the group
+    # down through the shared teardown. subprocess.run's timeout would raise
+    # TimeoutExpired straight through the pair executor's .result() — crashing the
+    # run instead of reporting one lint job as failed.
+    if sys.platform == "win32":
+        creationflags = subprocess.CREATE_NEW_PROCESS_GROUP
+        start_new_session = False
+    else:
+        creationflags = 0
+        start_new_session = True
+    proc = subprocess.Popen(
         cmd,
         cwd=cwd,
-        capture_output=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         text=True,
         encoding="utf-8",
         errors="replace",
         stdin=subprocess.DEVNULL,
-        timeout=300,
-        check=False,
+        start_new_session=start_new_session,
+        creationflags=creationflags,
     )
-    if proc.returncode != 0:
-        raise RuntimeError(f"ruff failed (exit {proc.returncode}): {proc.stderr.strip()[:400]}")
-    if not proc.stdout.strip():
-        raise RuntimeError(f"ruff emitted empty stdout: {proc.stderr.strip()[:400]}")
-    return _normalize_ruff_json(proc.stdout, cwd)
+    try:
+        out, err = proc.communicate(timeout=300)
+        rc = proc.returncode
+    except subprocess.TimeoutExpired:
+        # Kill the job's whole group, then drain its pipes. The drain is bounded: a
+        # detached descendant holding a pipe must not crash the run or be mistaken for
+        # success (collect_after_terminate reports the non-zero returncode either way).
+        rc, out, err = collect_after_terminate(proc)
+    if rc != 0:
+        raise RuntimeError(f"ruff failed (exit {rc}): {err.strip()[:400]}")
+    if not out.strip():
+        raise RuntimeError(f"ruff emitted empty stdout: {err.strip()[:400]}")
+    return _normalize_ruff_json(out, cwd)
 
 
 @contextmanager
