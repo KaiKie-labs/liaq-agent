@@ -51,9 +51,16 @@ def _pid_gone(pid: int) -> bool:
     except PermissionError:
         return True
     stat_path = Path(f"/proc/{pid}/stat")  # Linux; macOS has no /proc and reaps via launchd
-    if stat_path.exists():
-        return stat_path.read_text().rsplit(")", 1)[1].split()[0] == "Z"
-    return False
+    if not stat_path.exists():
+        return False  # no /proc here (macOS), or reaped before the check: best effort not-gone
+    try:
+        state = stat_path.read_text().rsplit(")", 1)[1].split()[0]
+    except FileNotFoundError:
+        # Reaped between the exists() check above and this read: the pid is gone.
+        return True
+    except OSError:
+        return False  # present but unreadable: best effort, do not claim it is gone
+    return state == "Z"
 
 
 def _wait_gone(pid: int, deadline_s: float = 5.0) -> bool:

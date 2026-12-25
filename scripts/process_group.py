@@ -84,13 +84,18 @@ def _reported_rc(proc: subprocess.Popen) -> int:
 
 def _start_time_fingerprint(pid: int) -> float | None:
     """Stable per-process identity for the reuse guard (psutil create_time), or None when
-    unavailable (psutil missing, pid gone, unreadable). Discovery must never break teardown:
-    callers treat None as best effort."""
+    unavailable (psutil missing, pid gone, unreadable). Discovery is best effort and must not
+    break teardown: callers treat None as "unknown, proceed conservatively"."""
     try:
         import psutil
-
+    except ImportError:
+        return None  # psutil not installed: fingerprinting unavailable, never fatal
+    try:
         return psutil.Process(pid).create_time()
-    except Exception:
+    except (psutil.Error, OSError, ValueError):
+        # NoSuchProcess/ZombieProcess/AccessDenied (the psutil.Error base covers the whole
+        # hierarchy), an unreadable proc entry, or a malformed pid: the fingerprint is
+        # unavailable, which callers already treat as best effort — not worth propagating.
         return None
 
 
