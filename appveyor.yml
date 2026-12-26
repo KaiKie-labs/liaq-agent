@@ -32,28 +32,21 @@ branches:
     - desktop/windows10-nsis-installer
 
 install:
-  - ps: >-
+  - ps: |
       Install-Product node 26 LTS x64
       Install-Product python 3.14 x64
       npm install -g pnpm@12
 
 build_script:
-  - ps: >-
+  - ps: |
       pnpm install --frozen-lockfile --filter "{./apps/desktop}..." --ignore-scripts
       cd apps/desktop
-      python ../../scripts/bundles/desktop.py --win-format $env:HERMES_DESKTOP_WIN_FORMAT --variant $env:HERMES_DESKTOP_VARIANT --commit $env:APPVEYOR_REPO_COMMIT --work "$env:APPVEYOR_BUILD_FOLDER\.build\desktop-job" --cache "$env:APPVEYOR_BUILD_FOLDER\.cache\desktop-inputs"
+      python ../../scripts/bundles/desktop.py --win-format $env:HERMES_DESKTOP_WIN_FORMAT --variant $env:HERMES_DESKTOP_VARIANT --commit $env:APPVEYOR_REPO_COMMIT --work "$env:APPVEYOR_BUILD_FOLDER\\.build\\desktop-job" --cache "$env:APPVEYOR_BUILD_FOLDER\\.cache\\desktop-inputs"
 
 test: off
 
 artifacts:
-  - path: 'apps\desktop\release\*setup*win-x64*.exe'
+  - path: 'apps\\desktop\\release\\*setup*win-x64*.exe'
     name: Liaq NSIS Installer
 
 deploy: off
-
-notifications:
-  - provider: Email
-    to:
-      - your-email@example.com
-    on_build_success: false
-    on_build_failure: true
