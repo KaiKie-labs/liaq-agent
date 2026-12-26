@@ -455,10 +455,15 @@ def test_pack_pilot_site_packages_skips_only_the_affected_package(tmp_path, monk
     site = _make_baked_lark_site(tmp_path / "site")
     eleven = site / "elevenlabs"
     eleven.mkdir()
-    (eleven / "__init__.py").write_text('VALUE = "eleven"\n', encoding="utf-8")
     long_mod = _long_module(eleven, "body_" + "x" * 60)
     long_mod.parent.mkdir(parents=True, exist_ok=True)
     long_mod.write_text("Y = 1\n", encoding="utf-8")
+    # Mirror the real SDK: the package root imports the long-lived generated module,
+    # so omitting it from the archive makes the staged import fail.
+    long_modname = ".".join(long_mod.relative_to(eleven).with_suffix("").parts)
+    (eleven / "__init__.py").write_text(
+        f'VALUE = "eleven"\nfrom .{long_modname} import Y\n', encoding="utf-8"
+    )
     dist = site / "elevenlabs-1.0.0.dist-info"
     dist.mkdir()
     (dist / "METADATA").write_text(
