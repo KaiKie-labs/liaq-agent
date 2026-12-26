@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { afterEach, test } from 'vitest'
-import { markIconsToolsetCommonJS, requiresWindowsSigningTools } from './prepare-packaging-tools.mjs'
+import { markIconsToolsetCommonJS, requiresWindowsSigningTools, packagingTargetArch } from './prepare-packaging-tools.mjs'
 
 /** @type {string[]} */
 const roots = []
@@ -70,4 +70,14 @@ test('requiresWindowsSigningTools: zip is a packaged format needing Windows tool
 test('requiresWindowsSigningTools: non-Windows platforms never need it', () => {
   assert.equal(requiresWindowsSigningTools(['msix'], 'darwin'), false)
   assert.equal(requiresWindowsSigningTools(['nsis'], 'linux'), false)
+})
+
+test('packagingTargetArch: accepts current platform x64 and arm64', () => {
+  assert.equal(packagingTargetArch(`${process.platform}-x64`), 'x64')
+  assert.equal(packagingTargetArch(`${process.platform}-arm64`), 'arm64')
+})
+
+test('packagingTargetArch: rejects unsupported architectures', () => {
+  assert.throws(() => packagingTargetArch(`${process.platform}-ia32`), /requires a same-OS x64\/arm64 target/)
+  assert.throws(() => packagingTargetArch(`other-${process.arch}`), /requires a same-OS x64\/arm64 target/)
 })

@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 /** @typedef {{ path: string, digest: string }} PreparedFile */
 /** @typedef {{ sevenZip?: string, icons?: string, winCodeSign?: string, appimage?: string, fpm?: string }} PackagingToolsets */
 /** @typedef {{ path: string, version: string, digest: string | null }} MakensisTool */
-/** @typedef {{ schema: number, source: string, out: string, identity: string, target: string, formats: string[], electron: string, toolsets: PackagingToolsets, windows: import('./windows-bundle-tools.mjs').WindowsBundleTools | null, dmgbuild: string | null, files: PreparedFile[], digests?: Map<string, string>, makensis?: MakensisTool | null }} PreparedPackaging */
+/** @typedef {{ schema: number, source: string, out: string, identity: string, target: string, formats: string[], electron: string, toolsets: PackagingToolsets, windows: import('./windows-bundle-tools.mjs').WindowsBundleTools | null, dmgbuild: string | null, files: PreparedFile[], digests?: Record<string, string>, makensis?: MakensisTool | null }} PreparedPackaging */
 
 /** @param {string} message @returns {Error} */
 export function preparationRequired(message) {
@@ -72,7 +72,7 @@ function assertOwned(root, file) {
 /**
  * Publish only after every selected supplier completed. The receipt is job-local,
  * not a cache attestation; trusted cache writers remain a prerequisite.
- * @param {{ source: string, out: string, target: string, formats: string[], electron: string, toolsets: PackagingToolsets, windows?: import('./windows-bundle-tools.mjs').WindowsBundleTools | null, dmgbuild?: string | null, digests?: Map<string, string> }} inputs
+ * @param {{ source: string, out: string, target: string, formats: string[], electron: string, toolsets: PackagingToolsets, windows?: import('./windows-bundle-tools.mjs').WindowsBundleTools | null, dmgbuild?: string | null, digests?: Record<string, string>, makensis?: MakensisTool | null }} inputs
  * @returns {Promise<string>}
  */
 export async function publishPackagingInputs(inputs) {

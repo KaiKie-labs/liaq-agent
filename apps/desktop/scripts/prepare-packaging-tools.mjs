@@ -155,9 +155,15 @@ async function preparePackagingTools({ source, out, cache, target = `${process.p
   fs.mkdirSync(out, { recursive: true })
   packagingTargetArch(target)
   const manifest = path.join(out, 'prepared.json')
+  // Default the package format BEFORE signing-tool selection so that
+  // requiresWindowsSigningTools and isUnpackedOnly always see a defined array.
+  formats ??= process.platform === 'win32' ? ['msix'] : process.platform === 'darwin' ? ['dmg', 'zip'] : ['AppImage']
   let needWindowsTools = false
   try {
-    const signingEnv = process.platform === 'win32' && isUnpackedOnly(formats)
+    // Resolve builder env vars consistently for all win32 builds before
+    // selecting Windows preparation tools. Azure and direct-certificate
+    // signing configuration may come from electron-builder.env.
+    const signingEnv = process.platform === 'win32'
       ? resolveBuilderEnv(source)
       : process.env
     needWindowsTools = requiresWindowsSigningTools(formats, process.platform, signingEnv)
@@ -182,7 +188,6 @@ async function preparePackagingTools({ source, out, cache, target = `${process.p
   pinnedPackageRoot(source, 'electron-builder')
   const require = createRequire(path.join(source, 'apps/desktop/package.json'))
   const config = require(path.join(source, 'apps/desktop/electron-builder.config.cjs'))
-  formats ??= process.platform === 'win32' ? ['msix'] : process.platform === 'darwin' ? ['dmg', 'zip'] : ['AppImage']
   if (process.env.CUSTOM_DMGBUILD_PATH) throw new Error('Preparation must select the pinned dmgbuild supplier, not CUSTOM_DMGBUILD_PATH')
   const supported = process.platform === 'win32' ? ['dir', 'msix', 'nsis', 'zip'] : process.platform === 'darwin' ? ['dir', 'dmg', 'zip'] : ['dir', 'AppImage', 'deb', 'rpm', 'zip']
   if (formats.some(format => !supported.includes(format))) throw new Error(`Unsupported prepared package formats: ${formats.join(', ')}`)

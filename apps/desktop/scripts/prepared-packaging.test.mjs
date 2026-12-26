@@ -149,3 +149,32 @@ test('readPackagingInputs: msix without makensis is valid', async () => {
   assert.deepEqual(result.formats, ['msix'])
   assert.equal(result.makensis, null)
 })
+
+test('readPackagingInputs: zip on win32-x64 requires Windows signing tools', async () => {
+  const inputs = fixture()
+  const winCodeSign = path.join(inputs.out, 'winCodeSign')
+  fs.mkdirSync(winCodeSign, { recursive: true })
+  fs.writeFileSync(path.join(winCodeSign, 'makeappx.exe'), 'makeappx fixture')
+  fs.writeFileSync(path.join(winCodeSign, 'signtool.exe'), 'signtool fixture')
+  fs.writeFileSync(path.join(winCodeSign, 'Azure.CodeSigning.Dlib.dll'), 'dlib fixture')
+  const manifest = await prepared.publishPackagingInputs({
+    ...inputs, target: 'win32-x64', formats: ['zip'],
+    toolsets: { sevenZip: inputs.sevenZip, icons: inputs.icons, winCodeSign },
+    windows: { makeappx: path.join(winCodeSign, 'makeappx.exe'), signtool: path.join(winCodeSign, 'signtool.exe'), dlib: path.join(winCodeSign, 'Azure.CodeSigning.Dlib.dll') },
+    makensis: null,
+  })
+  const result = prepared.readPackagingInputs(manifest, inputs.source, 'win32-x64')
+  assert.deepEqual(result.formats, ['zip'])
+  assert.equal(result.makensis, null)
+})
+
+test('readPackagingInputs: zip without Windows tools on win32 rejects', async () => {
+  const inputs = fixture()
+  const manifest = await prepared.publishPackagingInputs({
+    ...inputs, target: 'win32-x64', formats: ['zip'],
+    toolsets: { sevenZip: inputs.sevenZip, icons: inputs.icons },
+    windows: null,
+    makensis: null,
+  })
+  assert.throws(() => prepared.readPackagingInputs(manifest, inputs.source, 'win32-x64'), /Missing Windows tool selection/)
+})
