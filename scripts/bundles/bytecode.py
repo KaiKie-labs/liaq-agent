@@ -164,8 +164,9 @@ def _compileall_command(
 ) -> list[str]:
     cmd = [str(python), "-I", "-B", "-m", "compileall", "-q", "-f"]
     # Spawned Windows compileall workers open Lib/__pycache__/*.pyc during startup while
-    # peers os.replace() them, causing WinError 5 when compiling the interpreter's own stdlib.
-    if not (is_windows and is_stdlib):
+    # peers os.replace() them, causing WinError 5. Avoid multiprocessing on Windows
+    # entirely (the stdlib case was already excluded for this reason).
+    if not is_windows:
         cmd.extend(["-j", "0"])
     cmd.extend(["--invalidation-mode", "unchecked-hash", str(source_root)])
     return cmd
