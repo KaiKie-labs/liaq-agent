@@ -399,15 +399,36 @@ function isMachO(file) {
 
 /** @returns {Pick<import("app-builder-lib").WindowsConfiguration, 'sign'>} */
 function windowsSigning() {
-  if (!process.env.AZURE_SIGN_ENDPOINT || !process.env.AZURE_CLIENT_ID) {
+  const env = process.env
+  // Unified signing gate: Azure Trusted Signing requires all three vars
+  // (endpoint, account, profile). Direct signtool (CSC_LINK/WIN_CSC_LINK)
+  // is the alternative. Matches prepare-packaging-tools.mjs#windowsSigningRequested
+  // and batch-sign-binaries.mjs#azureSigningConfigured so all three gates agree.
+  const azureSigning = Boolean(env.AZURE_SIGN_ENDPOINT && env.AZURE_SIGN_ACCOUNT && env.AZURE_SIGN_PROFILE)
+  const directSigntool = env.CSC_IDENTITY_AUTO_DISCOVERY !== 'false' && Boolean(env.WIN_CSC_LINK || env.CSC_LINK)
+  if (!azureSigning && !directSigntool) {
     return {}
   }
+  if (azureSigning) {
+    return {
+      sign: {
+        type: 'signtool',
+        sign: './scripts/batch-sign-binaries.mjs',
+        signingHashAlgorithms: ['sha256'],
+        publisherName: env.AZURE_SIGN_PUBLISHER
+      }
+    }
+  }
+  // Direct certificate path: Electron Builder's native certificateFile signing.
+  // batch-sign-binaries.mjs only supports Azure Trusted Signing (it requires
+  // the ATS dlib and .NET runtime), so a direct certificate must use the
+  // built-in signtool path instead of the custom script.
   return {
     sign: {
-      type: 'signtool',
-      sign: './scripts/batch-sign-binaries.mjs',
+      certificateFile: env.CSC_LINK || env.WIN_CSC_LINK,
+      certificatePassword: env.CSC_KEY_PASSWORD,
       signingHashAlgorithms: ['sha256'],
-      publisherName: process.env.AZURE_SIGN_PUBLISHER
+      publisherName: env.AZURE_SIGN_PUBLISHER
     }
   }
 }

@@ -7,9 +7,18 @@ import os
 import subprocess
 import sys
 import zipfile
+from importlib.util import cache_from_source
 from pathlib import Path
 
+import py_compile
 import pytest
+
+from scripts.bundles.bytecode import _MAX_PATH, _ID_MARGIN
+from scripts.bundles.hpkg_packages import (
+    _cached_pyc_for_source,
+    _collect_package_members,
+    _pyc_path_exceeds_windows_max_path,
+)
 
 
 def _make_baked_lark_site(tmp_path: Path) -> Path:
@@ -314,3 +323,89 @@ def test_pack_site_package_hpkg_verifies_pep420_namespace_packages(tmp_path: Pat
     )
     proc = subprocess.run([sys.executable, "-I", "-S", "-c", probe, str(site)], capture_output=True, text=True, check=False)
     assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+def _long_module(root: Path, stem: str) -> Path:
+    deep = root
+    while len(cache_from_source(str(deep / (stem + ".py")))) + _ID_MARGIN < _MAX_PATH:
+        deep = deep / ("d" * 40)
+    return deep / (stem + ".py")
+
+
+def _make_minimal_package(site: Path, name: str = "mypkg") -> Path:
+    pkg = site / name
+    pkg.mkdir(parents=True)
+    dist_info = site / f"{name}-1.0.0.dist-info"
+    dist_info.mkdir()
+    (dist_info / "top_level.txt").write_text(f"{name}\n", encoding="utf-8")
+    return pkg
+
+
+def test_pyc_path_exceeds_windows_max_path_classification_hpkg(tmp_path):
+    short = tmp_path / "a" / "b.py"
+    assert not _pyc_path_exceeds_windows_max_path(short, is_windows=True)
+    assert not _pyc_path_exceeds_windows_max_path(short, is_windows=False)
+
+    long_mod = _long_module(tmp_path, "m" * 60)
+    assert len(cache_from_source(str(long_mod))) + _ID_MARGIN >= _MAX_PATH
+    assert _pyc_path_exceeds_windows_max_path(long_mod, is_windows=True)
+    assert not _pyc_path_exceeds_windows_max_path(long_mod, is_windows=False)
+
+
+def test_collect_package_members_skips_windows_max_path_modules(tmp_path, monkeypatch):
+    """On Windows, MAX_PATH-limited .py modules are excluded from the .hpkg
+    archive (no baked pyc exists) while short-path modules still require one."""
+    site = tmp_path / "site"
+    pkg = _make_minimal_package(site)
+
+    short = pkg / "short.py"
+    short.write_text("X = 1\n")
+    (pkg / "__pycache__").mkdir()
+    pyc = Path(cache_from_source(str(short), optimization=""))
+    pyc.write_bytes(importlib.util.MAGIC_NUMBER + (1).to_bytes(4, "little") + bytes(8) + marshal.dumps(compile("X = 1\n", str(short), "exec")))
+
+    long_mod = _long_module(pkg, "body_" + "x" * 60)
+    long_mod.parent.mkdir(parents=True, exist_ok=True)
+    long_mod.write_text("Y = 1\n")  # deliberately no baked pyc
+
+    # Pretend we are on Windows: MAX_PATH classification keys off path length,
+    # not os.name (pathlib would break on Linux if we flipped os.name).
+    def fake_exceeds(path: Path, *, is_windows: bool) -> bool:
+        return len(cache_from_source(str(path))) + _ID_MARGIN >= _MAX_PATH
+
+    monkeypatch.setattr(
+        "scripts.bundles.hpkg_packages._pyc_path_exceeds_windows_max_path", fake_exceeds
+    )
+    members = _collect_package_members(site, pkg, site / "mypkg-1.0.0.dist-info")
+    rels = {rel for rel, _ in members}
+
+    assert "mypkg/short.py" in rels
+    assert any(rel == "mypkg/short.pyc" for rel, _ in members)
+    long_rel = long_mod.relative_to(site).as_posix()
+    assert long_rel not in rels  # skipped: cannot bake or pack adjacent bytecode
+
+
+def test_collect_package_members_raises_on_missing_pyc(tmp_path):
+    """A short-path module missing its baked pyc is still a real failure."""
+    site = tmp_path / "site"
+    pkg = _make_minimal_package(site)
+    (pkg / "__pycache__").mkdir()
+    (pkg / "short.py").write_text("X = 1\n")
+    with pytest.raises(ValueError, match="expected one baked .pyc"):
+        _collect_package_members(site, pkg, site / "mypkg-1.0.0.dist-info")
+
+
+def test_cached_pyc_for_source_requires_unchecked_hash_flags(tmp_path):
+    site = tmp_path / "site"
+    pkg = _make_minimal_package(site)
+    py = pkg / "mod.py"
+    py.write_text("Z = 1\n")
+    py_compile.compile(
+        str(py),
+        cfile=cache_from_source(str(py), optimization=""),
+        doraise=True,
+        invalidation_mode=py_compile.PycInvalidationMode.TIMESTAMP,
+    )
+    with pytest.raises(ValueError, match="not unchecked-hash"):
+        _cached_pyc_for_source(py)
+

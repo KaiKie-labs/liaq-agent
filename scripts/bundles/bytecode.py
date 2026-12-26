@@ -38,8 +38,10 @@ invalid test data) are counted and skipped, not failed.
 """
 
 import json
+import os
 import subprocess
 import sys
+from importlib.util import cache_from_source
 from pathlib import Path
 
 MARKER = ".hermes-baked-pycache"
@@ -128,6 +130,26 @@ def _import_roots(root: Path, python: Path) -> list[Path]:
     return roots
 
 
+# Windows CreateFile fails (ERROR_FILENAME_NOT_FOUND) when a path meets or
+# exceeds MAX_PATH (260 characters) and the process is not long-path aware.
+# py_compile/_write_atomic writes the pyc through an atomic temp file named
+# ``<cfile>.{id(path)}``; ``id()`` can be ~19 digits on 64-bit, so allow a
+# margin so we never tolerate a module that could actually be baked.
+_MAX_PATH = 260
+_ID_MARGIN = 20
+
+
+def _pyc_path_exceeds_windows_max_path(path: Path, *, is_windows: bool) -> bool:
+    """True if py_compile cannot write *path*'s pyc on Windows because the
+    canonical cache path plus the atomic-write temp suffix meets or exceeds
+    Windows MAX_PATH. Those modules cannot be baked and are tolerated narrowly
+    (they cold-compile on first runtime import); every other module must still
+    compile, so a missing pyc for any other module is a real packaging failure."""
+    if not is_windows:
+        return False
+    return len(cache_from_source(os.fspath(path))) + _ID_MARGIN >= _MAX_PATH
+
+
 def _uncovered(root: Path, python: Path) -> tuple[list[Path], int]:
     """Parseable .py files without a pyc (loose files and ``*.hpkg`` archives), plus unparseable skips."""
     from importlib.util import cache_from_source
@@ -164,8 +186,9 @@ def _compileall_command(
 ) -> list[str]:
     cmd = [str(python), "-I", "-B", "-m", "compileall", "-q", "-f"]
     # Spawned Windows compileall workers open Lib/__pycache__/*.pyc during startup while
-    # peers os.replace() them, causing WinError 5 when compiling the interpreter's own stdlib.
-    if not (is_windows and is_stdlib):
+    # peers os.replace() them, causing WinError 5. Avoid multiprocessing on Windows
+    # entirely (the stdlib case was already excluded for this reason).
+    if not is_windows:
         cmd.extend(["-j", "0"])
     cmd.extend(["--invalidation-mode", "unchecked-hash", str(source_root)])
     return cmd
@@ -186,15 +209,34 @@ def bake_bytecode(root: Path, python: Path) -> dict:
     for source_root in roots:
         # -f: compileall keeps a timestamp pyc whose mtime still matches (uv's, the build's
         # own imports'), and those ship stale once packaging moves the sources' mtimes.
-        subprocess.run(
-            _compileall_command(
-                python,
-                source_root,
-                is_stdlib=(source_root == stdlib),
-                is_windows=(sys.platform == "win32"),
-            ),
-            check=True, timeout=30 * 60, stdin=subprocess.DEVNULL)
+        try:
+            subprocess.run(
+                _compileall_command(
+                    python,
+                    source_root,
+                    is_stdlib=(source_root == stdlib),
+                    is_windows=(sys.platform == "win32"),
+                ),
+                check=True, timeout=30 * 60, stdin=subprocess.DEVNULL)
+        except subprocess.CalledProcessError as exc:
+            if sys.platform != "win32":
+                raise
+            # Windows: py_compile cannot write a pyc when the canonical cache path
+            # plus the atomic-write temp suffix (``<cfile>.{id(path)}``) meets or
+            # exceeds Windows MAX_PATH (260 chars). compileall reports each such
+            # module as FileNotFoundError and exits non-zero but continues, so every
+            # short-path module is baked. Only MAX_PATH-limited modules are left
+            # unbaked; they cold-compile on first runtime import. The coverage gate
+            # below tolerates exactly those modules and fails loudly on any other
+            # missing pyc (a genuine compile failure).
+            pass
         missing, _unparseable = _uncovered(source_root, python)
+        # Modules whose canonical pyc path cannot be written on Windows because it
+        # exceeds MAX_PATH are excluded from the coverage requirement: they cannot
+        # be baked and are not a packaging defect.
+        missing = [m for m in missing
+                   if not _pyc_path_exceeds_windows_max_path(
+                       m, is_windows=(sys.platform == "win32"))]
         if missing:
             sample = ", ".join(str(m.relative_to(root)) for m in missing[:5])
             raise ValueError(f"{len(missing)} payload modules have no bytecode pyc "

@@ -1,0 +1,65 @@
+# AppVeyor CI configuration for Liaq Windows x64 NSIS installer
+#
+# Free for open-source public repositories (no credit card required).
+# Builds the genuine Liaq Electron desktop application as a Windows x64
+# NSIS installer, separate from the MSIX release path.
+#
+# To use: enable this repository in AppVeyor (https://ci.appveyor.com).
+# The repository owner must create the AppVeyor account and enable the
+# project; no payment details are required for the open-source plan.
+#
+# Build limits (free open-source plan):
+#   - 1 concurrent job
+#   - 60 minutes maximum per job
+#   - Windows Server 2019/2022 build workers
+#   - 1 GB build cache
+#   - Artifacts retained 1 month
+
+version: '1.0.{build}'
+
+image:
+  - Visual Studio 2022
+
+environment:
+  HERMES_DESKTOP_WIN_FORMAT: nsis
+  HERMES_DESKTOP_VARIANT: bundled
+  NODE_OPTIONS: '--max-old-space-size=16384'
+
+clone_depth: 1
+
+branches:
+  only:
+    - desktop/windows10-nsis-installer
+
+install:
+  - ps: |
+      # Install Node.js 26 (project requires >=26)
+      Install-Product node 26 x64
+      # Verify Node.js version and architecture
+      node --version
+      node -e "const arch = process.arch; console.log('Node arch:', arch); if (arch !== 'x64') { throw new Error('Node.js must be x64, got ' + arch); }"
+      npm install -g pnpm@12
+      pnpm --version
+      # Verify Python 3.14 (pre-installed on VS 2022 image at C:\Python314-x64)
+      py -3.14 --version
+      py -3.14 -c "import sys, struct; print('Python:', sys.version); print('Python exe:', sys.executable); print('Python arch:', struct.calcsize('P') * 8, 'bit'); assert struct.calcsize('P') * 8 == 64, 'Python must be 64-bit'"
+
+build_script:
+  - ps: |
+      pnpm install --frozen-lockfile --filter "{./apps/desktop}..." --ignore-scripts
+      cd apps/desktop
+      # NSIS toolchain contract tests gate the build. They need no postinstall
+      # scripts: vitest is a desktop devDependency and esbuild resolves its
+      # @esbuild/win32-x64 optionalDependency directly, so the --ignore-scripts
+      # install above is sufficient. Fails the build on a non-zero exit code.
+      pnpm exec vitest run --project electron scripts/prepare-packaging-tools.test.mjs scripts/prepared-packaging.test.mjs
+      if ($LASTEXITCODE -ne 0) { throw "packaging toolset contract tests failed with exit code $LASTEXITCODE" }
+      py -3.14 ../../scripts/bundles/desktop.py --win-format $env:HERMES_DESKTOP_WIN_FORMAT --variant $env:HERMES_DESKTOP_VARIANT --commit $env:APPVEYOR_REPO_COMMIT --work "$env:APPVEYOR_BUILD_FOLDER\.build\desktop-job" --cache "$env:APPVEYOR_BUILD_FOLDER\.cache\desktop-inputs"
+
+test: off
+
+artifacts:
+  - path: 'apps\desktop\release\*setup*win-x64*.exe'
+    name: Liaq NSIS Installer
+
+deploy: off

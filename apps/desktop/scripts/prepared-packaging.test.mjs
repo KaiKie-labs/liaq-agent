@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, test } from 'vitest'
 import * as prepared from './prepared-packaging.mjs'
-import { validatePreparedBuilderArgs } from './run-electron-builder.mjs'
+import { toolsetArguments, validatePreparedBuilderArgs } from './run-electron-builder.mjs'
 import { spawn, spawnSync } from 'node:child_process'
 import http from 'node:http'
 
@@ -101,4 +101,124 @@ test('packaged formats still require the archive and icon tools', async () => {
     ...inputs, target: 'linux-x64', formats: ['AppImage'], toolsets: { sevenZip: inputs.sevenZip },
   })
   assert.throws(() => prepared.readPackagingInputs(manifest, inputs.source, 'linux-x64'), /archive or icon tool/)
+})
+
+/** A staged nsis toolset directory: the builder consumes it as a file:// custom toolset. */
+function nsisToolsetFixture(out) {
+  const nsis = path.join(out, 'nsis')
+  fs.mkdirSync(path.join(nsis, 'Bin'), { recursive: true })
+  fs.writeFileSync(path.join(nsis, 'Bin', 'makensis.exe'), 'makensis fixture')
+  fs.writeFileSync(path.join(nsis, 'elevate.exe'), 'elevate fixture')
+  return nsis
+}
+
+test('readPackagingInputs: a manifest with the nsis toolset is accepted for win32-x64 without Windows signing tools', async () => {
+  const inputs = fixture()
+  const nsis = nsisToolsetFixture(inputs.out)
+  const manifest = await prepared.publishPackagingInputs({
+    ...inputs, target: 'win32-x64', formats: ['nsis'],
+    toolsets: { sevenZip: inputs.sevenZip, icons: inputs.icons, nsis },
+    windows: null,
+  })
+  const result = prepared.readPackagingInputs(manifest, inputs.source, 'win32-x64')
+  assert.deepEqual(result.formats, ['nsis'])
+  assert.equal(result.windows, null)
+  assert.equal(result.toolsets.winCodeSign, undefined)
+  assert.equal(result.toolsets.nsis, nsis)
+})
+
+test('readPackagingInputs: nsis on win32 without the nsis toolset rejects receipt', async () => {
+  const inputs = fixture()
+  const manifest = await prepared.publishPackagingInputs({
+    ...inputs, target: 'win32-x64', formats: ['nsis'],
+    toolsets: { sevenZip: inputs.sevenZip, icons: inputs.icons },
+    windows: null,
+  })
+  assert.throws(() => prepared.readPackagingInputs(manifest, inputs.source, 'win32-x64'), /Missing prepared NSIS toolset/)
+})
+
+test('readPackagingInputs: a changed file inside the staged nsis toolset is rejected', async () => {
+  const inputs = fixture()
+  const nsis = nsisToolsetFixture(inputs.out)
+  const manifest = await prepared.publishPackagingInputs({
+    ...inputs, target: 'win32-x64', formats: ['nsis'],
+    toolsets: { sevenZip: inputs.sevenZip, icons: inputs.icons, nsis },
+    windows: null,
+  })
+  // Tamper with the staged toolset after publishing: the tree digest no longer matches.
+  fs.writeFileSync(path.join(nsis, 'Bin', 'makensis.exe'), 'tampered')
+  assert.throws(() => prepared.readPackagingInputs(manifest, inputs.source, 'win32-x64'), /Missing or changed packaging input/)
+})
+
+test('readPackagingInputs: an nsis toolset path outside the work directory is rejected', async () => {
+  const inputs = fixture()
+  const nsis = nsisToolsetFixture(inputs.out)
+  const manifest = await prepared.publishPackagingInputs({
+    ...inputs, target: 'win32-x64', formats: ['nsis'],
+    toolsets: { sevenZip: inputs.sevenZip, icons: inputs.icons, nsis },
+    windows: null,
+  })
+  // Repoint the receipt's nsis toolset at a directory outside the work root.
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'nsis-outside-'))
+  roots.push(outside)
+  const receipt = JSON.parse(fs.readFileSync(manifest, 'utf8'))
+  receipt.toolsets.nsis = outside
+  fs.writeFileSync(manifest, JSON.stringify(receipt, null, 2))
+  assert.throws(() => prepared.readPackagingInputs(manifest, inputs.source, 'win32-x64'), /outside its work directory/)
+})
+
+test('readPackagingInputs: msix on win32-x64 is valid without the nsis toolset', async () => {
+  const inputs = fixture()
+  const winCodeSign = path.join(inputs.out, 'winCodeSign')
+  fs.mkdirSync(winCodeSign, { recursive: true })
+  fs.writeFileSync(path.join(winCodeSign, 'makeappx.exe'), 'makeappx fixture')
+  fs.writeFileSync(path.join(winCodeSign, 'signtool.exe'), 'signtool fixture')
+  fs.writeFileSync(path.join(winCodeSign, 'Azure.CodeSigning.Dlib.dll'), 'dlib fixture')
+  const manifest = await prepared.publishPackagingInputs({
+    ...inputs, target: 'win32-x64', formats: ['msix'],
+    toolsets: { sevenZip: inputs.sevenZip, icons: inputs.icons, winCodeSign },
+    windows: { makeappx: path.join(winCodeSign, 'makeappx.exe'), signtool: path.join(winCodeSign, 'signtool.exe'), dlib: path.join(winCodeSign, 'Azure.CodeSigning.Dlib.dll') },
+  })
+  const result = prepared.readPackagingInputs(manifest, inputs.source, 'win32-x64')
+  assert.deepEqual(result.formats, ['msix'])
+  assert.equal(result.toolsets.nsis, undefined)
+})
+
+test('readPackagingInputs: zip on win32-x64 requires Windows signing tools', async () => {
+  const inputs = fixture()
+  const winCodeSign = path.join(inputs.out, 'winCodeSign')
+  fs.mkdirSync(winCodeSign, { recursive: true })
+  fs.writeFileSync(path.join(winCodeSign, 'makeappx.exe'), 'makeappx fixture')
+  fs.writeFileSync(path.join(winCodeSign, 'signtool.exe'), 'signtool fixture')
+  fs.writeFileSync(path.join(winCodeSign, 'Azure.CodeSigning.Dlib.dll'), 'dlib fixture')
+  const manifest = await prepared.publishPackagingInputs({
+    ...inputs, target: 'win32-x64', formats: ['zip'],
+    toolsets: { sevenZip: inputs.sevenZip, icons: inputs.icons, winCodeSign },
+    windows: { makeappx: path.join(winCodeSign, 'makeappx.exe'), signtool: path.join(winCodeSign, 'signtool.exe'), dlib: path.join(winCodeSign, 'Azure.CodeSigning.Dlib.dll') },
+  })
+  const result = prepared.readPackagingInputs(manifest, inputs.source, 'win32-x64')
+  assert.deepEqual(result.formats, ['zip'])
+  assert.equal(result.toolsets.nsis, undefined)
+})
+
+test('readPackagingInputs: zip without Windows tools on win32 rejects', async () => {
+  const inputs = fixture()
+  const manifest = await prepared.publishPackagingInputs({
+    ...inputs, target: 'win32-x64', formats: ['zip'],
+    toolsets: { sevenZip: inputs.sevenZip, icons: inputs.icons },
+    windows: null,
+  })
+  assert.throws(() => prepared.readPackagingInputs(manifest, inputs.source, 'win32-x64'), /Missing Windows tool selection/)
+})
+
+test('run-electron-builder hands a prepared nsis toolset to the builder as -c.toolsets.nsis.url like every other toolset', () => {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'builder-toolset-'))
+  roots.push(out)
+  const nsis = nsisToolsetFixture(out)
+  // An explicit tools root keeps the copy out of the repository's build directory.
+  const toolsRoot = path.join(out, 'prepared-packaging-tools')
+  const args = toolsetArguments({ toolsets: { nsis } }, toolsRoot)
+  assert.deepEqual(args, [`-c.toolsets.nsis.url=file://${path.join(toolsRoot, 'nsis')}`])
+  // The toolset was copied under the requested root, ready for the builder's file:// lookup.
+  assert.ok(fs.statSync(path.join(toolsRoot, 'nsis', 'Bin', 'makensis.exe')).isFile())
 })
