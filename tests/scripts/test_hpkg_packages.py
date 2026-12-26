@@ -531,4 +531,3 @@ def test_cached_pyc_for_source_requires_unchecked_hash_flags(tmp_path):
     )
     with pytest.raises(ValueError, match="not unchecked-hash"):
         _cached_pyc_for_source(py)
-
