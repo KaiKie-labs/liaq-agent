@@ -938,6 +938,189 @@ class TestSecurity:
         assert result["success"] is True
 
 
+def _tree(work_dir: Path) -> set[str]:
+    return set(subprocess.run(
+        ["git", f"--git-dir={_store_path()}", "ls-tree", "-r", "--name-only",
+         _ref_name(_project_hash(str(work_dir)))],
+        capture_output=True, text=True, check=True,
+    ).stdout.split())
+
+
+def _on_add(monkeypatch, effect):
+    """Run ``effect`` once, just before the take's ``git add`` reads the worktree."""
+    import agent.checkpoints.manager as cm
+
+    real = cm._run_git
+    fired = [False]
+
+    def spy(args, *a, **kw):
+        if args and args[0] == "add" and not fired[0]:
+            fired[0] = True
+            effect()
+        return real(args, *a, **kw)
+
+    monkeypatch.setattr(cm, "_run_git", spy)
+    return fired
+
+
+def _failing(monkeypatch, matches):
+    """Make every git call whose argv ``matches`` fail as if it timed out."""
+    import agent.checkpoints.manager as cm
+
+    real = cm._run_git
+
+    def spy(args, *a, **kw):
+        if matches(list(args)):
+            return False, "", "timed out"
+        return real(args, *a, **kw)
+
+    monkeypatch.setattr(cm, "_run_git", spy)
+
+
+class TestTakeSizeRuleAndFailClosed:
+    """Checkpoint exclusion and safe-restore protection share one on-disk size rule."""
+
+    def test_first_checkpoint_in_sha256_store(self, mgr, work_dir, monkeypatch):
+        monkeypatch.setenv("GIT_DEFAULT_HASH", "sha256")
+        wd = str(work_dir)
+        assert mgr.ensure_checkpoint(wd)
+        tip = mgr.list_checkpoints(wd)[0]["hash"]
+        if len(tip) != 64:
+            pytest.skip("Git did not initialize a SHA-256 store")
+        (work_dir / "main.py").write_text("changed")
+        assert mgr.restore(wd, tip[:12])["success"]
+        assert (work_dir / "main.py").read_text() == "print('hello')\n"
+
+    def test_encoded_file_under_cap_on_disk_round_trips_through_safe_restore(
+        self, work_dir, checkpoint_base,
+    ):
+        # working-tree-encoding stores a 750 KiB Latin-1 file as a 1.5 MiB UTF-8 blob.
+        mgr = CheckpointManager(enabled=True, max_snapshots=50, max_file_size_mb=1)
+        wd = str(work_dir)
+        (work_dir / ".gitattributes").write_text("*.txt working-tree-encoding=ISO-8859-1\n")
+        data = work_dir / "data.txt"
+        original = "é".encode("latin-1") * (750 * 1024)
+        data.write_bytes(original)
+        assert mgr.ensure_checkpoint(wd, "initial") is True
+        mgr.new_turn()
+        base = mgr.list_checkpoints(wd)[0]["hash"]
+        assert "data.txt" in _tree(work_dir)
+
+        data.write_bytes(b"agent edit\n")
+        mgr.record_agent_write(str(data))
+        result = mgr.restore(wd, base, safe=True)
+
+        assert result["success"] is True
+        assert data.read_bytes() == original
+        assert "data.txt" in result["restored_files"]
+        assert "data.txt" not in result.get("skipped_oversize", [])
+
+    def test_first_checkpoint_is_skipped_when_its_only_file_grows_past_the_cap(
+        self, tmp_path, checkpoint_base, monkeypatch,
+    ):
+        mgr = CheckpointManager(enabled=True, max_snapshots=50, max_file_size_mb=1)
+        project = tmp_path / "fresh"
+        project.mkdir()
+        download = project / "download.bin"
+        download.write_bytes(b"\0" * 1024)
+        with monkeypatch.context() as m:
+            fired = _on_add(m, lambda: download.write_bytes(b"\0" * (2 * 1024 * 1024)))
+            assert mgr.ensure_checkpoint(str(project), "grew during add") is False
+        assert fired[0]
+        assert mgr.list_checkpoints(str(project)) == []
+
+        download.write_bytes(b"done\n")
+        mgr.new_turn()
+        assert mgr.ensure_checkpoint(str(project), "after it shrank") is True
+        assert _tree(project) == {"download.bin"}
+
+    def test_a_preflight_oversize_file_that_shrinks_before_add_keeps_its_stored_copy(
+        self, work_dir, checkpoint_base, monkeypatch,
+    ):
+        # Base re-stats at drop time: a tracked file under the cap again keeps the
+        # entry ``add`` left untouched, so safe restore still has a copy to revert to.
+        mgr = CheckpointManager(enabled=True, max_snapshots=50, max_file_size_mb=1)
+        wd = str(work_dir)
+        report = work_dir / "report.txt"
+        report.write_text("stored\n")
+        assert mgr.ensure_checkpoint(wd, "initial") is True
+        report.write_bytes(b"x" * (2 * 1024 * 1024))
+        (work_dir / "main.py").write_text("print('edit')\n")
+        _on_add(monkeypatch, lambda: report.write_text("rewritten\n"))
+
+        mgr.new_turn()
+        assert mgr.ensure_checkpoint(wd, "rewritten during add") is True
+        assert "report.txt" in _tree(work_dir)
+
+    def test_failed_post_add_diff_aborts_without_moving_the_ref(self, mgr, work_dir, monkeypatch):
+        wd = str(work_dir)
+        assert mgr.ensure_checkpoint(wd, "first") is True
+        before = mgr.list_checkpoints(wd)
+        _failing(monkeypatch, lambda argv: argv[0] == "diff-index")
+        mgr.new_turn()
+        (work_dir / "main.py").write_text("print('two')\n")
+        assert mgr.ensure_checkpoint(wd, "diff failed") is False
+        assert mgr.list_checkpoints(wd) == before
+
+    def test_failed_first_take_listing_aborts(self, mgr, work_dir, monkeypatch):
+        with monkeypatch.context() as m:
+            # exactly the post-add listing, not the exclude or preflight listings
+            _failing(m, lambda argv: argv in (["ls-files", "--cached", "-z"], ["ls-files", "--cached"]))
+            assert mgr.ensure_checkpoint(str(work_dir), "listing failed") is False
+        assert mgr.list_checkpoints(str(work_dir)) == []
+
+    def test_failed_ref_lookup_aborts_without_wiping_history(self, mgr, work_dir, monkeypatch):
+        import agent.checkpoints.manager as cm
+
+        assert mgr.ensure_checkpoint(str(work_dir), "first") is True
+        mgr.new_turn()
+        (work_dir / "main.py").write_text("print('two')\n")
+        assert mgr.ensure_checkpoint(str(work_dir), "second") is True
+        before = mgr.list_checkpoints(str(work_dir))
+        assert len(before) == 2
+
+        real = cm._run_git
+
+        def fail_ref_lookup(args, *a, **kw):
+            if args and args[0] == "for-each-ref":
+                return False, "", "timed out"
+            return real(args, *a, **kw)
+
+        with monkeypatch.context() as m:
+            m.setattr(cm, "_run_git", fail_ref_lookup)
+            mgr.new_turn()
+            (work_dir / "main.py").write_text("print('three')\n")
+            assert mgr.ensure_checkpoint(str(work_dir), "failed lookup") is False
+        assert mgr.list_checkpoints(str(work_dir)) == before
+
+    def test_file_growing_past_cap_during_add_is_still_dropped(
+        self, work_dir, checkpoint_base, monkeypatch,
+    ):
+        import agent.checkpoints.manager as cm
+
+        mgr = CheckpointManager(enabled=True, max_snapshots=5, max_file_size_mb=1)
+        assert mgr.ensure_checkpoint(str(work_dir), "baseline") is True
+        growing = work_dir / "growing.bin"
+        growing.write_bytes(b"\0" * 1024)  # small during preflight
+        (work_dir / "main.py").write_text("print('edit')\n")
+
+        real = cm._run_git
+        grew = [False]
+
+        def grow_before_add(args, *a, **kw):
+            if args and args[0] == "add" and not grew[0]:
+                grew[0] = True
+                growing.write_bytes(b"\0" * (2 * 1024 * 1024))
+            return real(args, *a, **kw)
+
+        monkeypatch.setattr(cm, "_run_git", grow_before_add)
+        mgr.new_turn()
+        assert mgr.ensure_checkpoint(str(work_dir), "grew during add") is True
+        assert grew[0]
+        assert "growing.bin" not in _tree(work_dir)
+        assert "main.py" in _tree(work_dir)
+
+
 # =========================================================================
 # GPG / global git config isolation
 # =========================================================================

@@ -521,6 +521,38 @@ def _ref_tip(store: Path, working_dir: str, ref: str) -> Optional[str]:
     return _git_out(["rev-parse", "--verify", ref + "^{commit}"], store, working_dir, {128}) or None
 
 
+def _ref_tip_and_tree(
+    store: Path,
+    working_dir: str,
+    ref: str,
+) -> tuple[bool, Optional[str], Optional[str]]:
+    """``(ok, commit_sha, tree_sha)`` at ``ref``.
+
+    ``ok=True, None, None`` means the ref genuinely does not exist yet; ``ok=False``
+    means git failed (timeout, I/O error), so the caller must abort rather than
+    treating an existing ref as absent.
+    """
+    ok, out, _ = _run_git(
+        ["for-each-ref", "--format=%(objectname) %(tree)", ref],
+        store,
+        working_dir,
+    )
+    if not ok:
+        return False, None, None
+    parts = out.split()
+    if len(parts) == 2:
+        return True, parts[0], parts[1]
+    return True, None, None
+
+
+def _size_exceeds(path: str, cap_bytes: int) -> bool:
+    """The one size-cap predicate: an unstattable path is not claimed to be oversize."""
+    try:
+        return os.stat(path).st_size > cap_bytes
+    except OSError:
+        return False
+
+
 def _unlink_quiet(path: Path) -> None:
     try:
         path.unlink(missing_ok=True)
@@ -1572,14 +1604,16 @@ class CheckpointManager:
         # Seed the per-project index from the last checkpoint, if any, so the
         # diff/commit machinery sees only changes since then.  On first call,
         # clear the index so ``git add -A`` produces a clean tree.
+        # One read of the ref under the store lock: nothing else can move it before
+        # update-ref. A failed lookup must not be treated as "no ref yet".
+        ok_ref, ref_commit, _ref_tree = _ref_tip_and_tree(store, working_dir, ref)
+        if not ok_ref:
+            logger.debug("Checkpoint ref lookup failed for %s", working_dir)
+            return False
+
         if index_file.exists():
             # Reset index to current ref tip to avoid accumulating stale paths.
-            ok_ref, ref_commit, _ = _run_git(
-                ["rev-parse", "--verify", ref + "^{commit}"],
-                store, working_dir,
-                allowed_returncodes={128},
-            )
-            if ok_ref and ref_commit:
+            if ref_commit:
                 _run_git(
                     ["read-tree", ref_commit],
                     store, working_dir,
@@ -1601,46 +1635,33 @@ class CheckpointManager:
         if not _unstage_excluded(store, working_dir, index_file):
             logger.debug("Checkpoint could not drop newly excluded paths from the index")
             return False
-        ok, err = self._stage_with_oversize_preflight(store, working_dir, index_file)
+        ok, err, tracked_oversize = self._stage_with_oversize_preflight(
+            store, working_dir, index_file)
         if not ok:
             logger.debug("Checkpoint git-add failed: %s", err)
             return False
 
-        if self.max_file_size_mb > 0:
-            if not self._drop_oversize_from_index(store, working_dir, index_file):
-                logger.debug("Checkpoint oversize index cleanup failed")
-                return False
+        # A preflight-flagged file may have shrunk since: re-stat so only paths still over the
+        # cap lose their entry, exactly as safe restore will judge them.
+        if not self._drop_oversize_from_index(
+            store,
+            working_dir,
+            index_file,
+            self._still_oversize(working_dir, tracked_oversize),
+        ):
+            logger.debug("Checkpoint oversize index cleanup failed")
+            return False
 
-        # Compare against the current ref tip (not HEAD — HEAD points to a
-        # branch that doesn't exist on a bare store, so ``diff --cached``
-        # against HEAD would always show "new file" for every staged path).
-        ok_ref, ref_commit, _ = _run_git(
-            ["rev-parse", "--verify", ref + "^{commit}"],
-            store, working_dir,
-            allowed_returncodes={128},
-        )
-        has_ref = ok_ref and bool(ref_commit)
-
-        if has_ref:
-            ok_diff, _, _ = _run_git(
-                ["diff-index", "--cached", "--quiet", ref_commit],
-                store, working_dir,
-                allowed_returncodes={1},
-                index_file=index_file,
-            )
-            if ok_diff:
-                logger.debug("Checkpoint skipped: no changes in %s", working_dir)
-                return False
-        else:
-            # No ref yet — skip only if the index is empty.
-            ok_ls, ls_out, _ = _run_git(
-                ["ls-files", "--cached"],
-                store, working_dir,
-                index_file=index_file,
-            )
-            if ok_ls and not ls_out.strip():
-                logger.debug("Checkpoint skipped: empty tree in %s", working_dir)
-                return False
+        # What the staged index would commit, after dropping any file that grew past the cap
+        # during add. An empty take must not write a tree or move the ref.
+        changes = self._staged_changes(store, working_dir, index_file, ref_commit)
+        if changes is None:
+            logger.debug("Checkpoint could not list staged changes in %s", working_dir)
+            return False
+        if not changes:
+            logger.debug("Checkpoint skipped: no changes in %s", working_dir)
+            return False
+        has_ref = ref_commit is not None
 
         # Write tree from per-project index.
         ok_tree, tree_sha, err = _run_git(
@@ -1679,10 +1700,9 @@ class CheckpointManager:
             logger.debug("Checkpoint commit-tree failed: %s", err)
             return False
 
-        # Update the per-project ref.
-        update_args = ["update-ref", ref, new_sha]
-        if has_ref:
-            update_args = ["update-ref", ref, new_sha, ref_commit]
+        # Update the per-project ref; a zero old ID of the store's width (SHA-1 or
+        # SHA-256) makes the first write create-only.
+        update_args = ["update-ref", ref, new_sha, ref_commit if has_ref else "0" * len(new_sha)]
         ok_update, _, err = _run_git(
             update_args, store, working_dir,
         )
@@ -1714,16 +1734,65 @@ class CheckpointManager:
         except OSError:
             return False
 
+    def _staged_changes(
+        self, store: Path, working_dir: str, index_file: Path, ref_commit: Optional[str],
+    ) -> Optional[str]:
+        """What the staged index would commit, after dropping files that grew past the cap during add.
+
+        With a ref: ``diff-index --cached --no-renames --name-status -z`` against it (not HEAD —
+        HEAD names a branch a bare store lacks, so every path would read as new). Without one:
+        ``ls-files --cached -z``. Only those changed paths are stat'd on disk — the size safe
+        restore will judge them by — so a normal warm take spawns nothing extra. Returns ``""``
+        when nothing is left to commit and None when a listing failed: an unchecked tree must
+        not be committed.
+        """
+        if ref_commit is None:
+            args = ["ls-files", "--cached", "-z"]
+        else:
+            args = ["diff-index", "--cached", "--no-renames", "--name-status", "-z", ref_commit]
+        ok, listing, _ = _run_git(args, store, working_dir, index_file=index_file)
+        if not ok:
+            return None
+        if ref_commit is None:
+            paths = [p for p in listing.split("\x00") if p]
+        else:
+            fields = listing.split("\x00")
+            paths = [p for status, p in zip(fields[0::2], fields[1::2]) if status != "D"]
+        late = self._still_oversize(working_dir, paths)
+        if not late:
+            return listing
+        if not self._drop_oversize_from_index(store, working_dir, index_file, late):
+            return None
+        if ref_commit is None:
+            dropped = set(late)
+            return "\x00".join(p for p in paths if p not in dropped)
+        ok, listing, _ = _run_git(args, store, working_dir, index_file=index_file)
+        return listing if ok else None
+
+    def _still_oversize(self, working_dir: str, paths: list[str]) -> list[str]:
+        """The subset of ``paths`` over ``max_file_size_mb`` on disk right now."""
+        cap = self.max_file_size_mb * 1024 * 1024
+        if cap <= 0 or not paths:
+            return []
+        root = str(_normalize_path(working_dir))
+        return [rel for rel in paths if _size_exceeds(os.path.join(root, rel), cap)]
+
     def _stage_with_oversize_preflight(
         self, store: Path, working_dir: str, index_file: Path,
-    ) -> tuple[bool, str]:
-        """Stage the worktree without opening files already over the size cap."""
+    ) -> tuple[bool, str, list[str]]:
+        """Stage the worktree without opening files already over the size cap.
+
+        Also returns the tracked paths left out for size: ``add -A`` keeps their old
+        entries, which the caller drops once a re-stat shows they are still over the cap.
+        """
         add_args = _stage_all_args(store.parent, working_dir)
         oversize_pathspec: Optional[Path] = None
+        tracked_oversize: list[str] = []
         if self.max_file_size_mb > 0:
-            oversize = self._oversize_paths_for_staging(store, working_dir, index_file)
-            if oversize is None:
-                return False, "oversize preflight failed"
+            listed = self._oversize_paths_for_staging(store, working_dir, index_file)
+            if listed is None:
+                return False, "oversize preflight failed", []
+            oversize, tracked_oversize = listed
             if oversize:
                 # git refuses command-line pathspecs beside --pathspec-from-file, so the
                 # store self-exclusion rides in the same file.
@@ -1739,26 +1808,33 @@ class CheckpointManager:
                 add_args, store, working_dir,
                 timeout=_GIT_TIMEOUT * 2, index_file=index_file,
             )
-            return ok, err
+            return ok, err, tracked_oversize
         finally:
             if oversize_pathspec is not None:
                 _unlink_quiet(oversize_pathspec)
 
     def _oversize_paths_for_staging(
         self, store: Path, working_dir: str, index_file: Path,
-    ) -> Optional[list[str]]:
-        """Return tracked or untracked paths that Git must not open for staging."""
+    ) -> Optional[tuple[list[str], list[str]]]:
+        """Return (all, tracked) paths over the size cap that Git must not open for staging."""
         ok, stdout, _ = _run_git(
-            ["ls-files", "--cached", "--others", "--exclude-standard", "-z"],
+            ["ls-files", "-t", "--cached", "--others", "--exclude-standard", "-z"],
             store, working_dir, index_file=index_file,
         )
         if not ok:
             return None
-        abs_workdir = _normalize_path(working_dir)
-        return [
-            rel for rel in stdout.split("\x00")
-            if rel and self._exceeds_size_cap(abs_workdir / rel)
-        ]
+        root = str(_normalize_path(working_dir))
+        cap = self.max_file_size_mb * 1024 * 1024
+        oversize: list[str] = []
+        tracked: list[str] = []
+        # Each record is "<tag> <path>"; "?" tags an untracked path.
+        for record in stdout.split("\x00"):
+            rel = record[2:]
+            if rel and _size_exceeds(os.path.join(root, rel), cap):
+                oversize.append(rel)
+                if record[0] != "?":
+                    tracked.append(rel)
+        return oversize, tracked
 
     @staticmethod
     def _write_oversize_pathspec(paths: list[str]) -> Path:
@@ -1776,33 +1852,16 @@ class CheckpointManager:
         return path
 
     def _drop_oversize_from_index(
-        self, store: Path, working_dir: str, index_file: Path,
+        self, store: Path, working_dir: str, index_file: Path, oversize: list[str],
     ) -> bool:
-        """Remove any staged file larger than ``max_file_size_mb`` from the index.
+        """Remove ``oversize`` (paths found over ``max_file_size_mb`` on disk) from the index.
 
         Lets the agent keep snapshotting source code while refusing to
-        swallow generated assets (datasets, model weights, logs, videos).
+        swallow generated assets (datasets, model weights, logs, videos). Every caller
+        applies the on-disk predicate safe restore consults: a threshold that
+        drifted between the two would make a file both absent from the checkpoint and
+        not recognised as capped at restore, which is precisely the deletion it prevents.
         """
-        if self.max_file_size_mb <= 0:
-            return True
-        ok, stdout, _ = _run_git(
-            ["ls-files", "--cached", "-z"],
-            store, working_dir, index_file=index_file,
-        )
-        if not ok:
-            return False
-        if not stdout:
-            return True
-        # NUL separators preserve whitespace within each literal filename.
-        paths = [p for p in stdout.split("\x00") if p]
-        abs_workdir = _normalize_path(working_dir)
-        # Same predicate safe restore consults, called rather than restated:
-        # a threshold that drifted between the two would make a file both
-        # absent from the checkpoint and not recognised as capped at restore,
-        # which is precisely the deletion this change exists to prevent.
-        oversize = [
-            rel for rel in paths if self._exceeds_size_cap(abs_workdir / rel)
-        ]
         if not oversize:
             return True
         logger.debug(
