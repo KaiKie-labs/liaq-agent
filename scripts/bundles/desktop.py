@@ -144,6 +144,17 @@ def _build_prepared(prepared, builder_args: list[str], variant: str | None,
         env["HERMES_RELEASE_EPOCH"] = str(request.release_epoch)
     desktop = repo / "apps/desktop"
     win_format = os.environ.get("HERMES_DESKTOP_WIN_FORMAT", "msix")
+    # When resuming from a prepared manifest, recover the package format
+    # from the manifest so a resumed NSIS build does not silently become MSIX.
+    if win_format == "msix":
+        try:
+            import json as _json
+            manifest = _json.loads(Path(prepared.packager).read_text(encoding="utf-8-sig"))
+            manifest_formats = manifest.get("formats", [])
+            if manifest_formats and "nsis" in manifest_formats:
+                win_format = "nsis"
+        except (OSError, ValueError, KeyError):
+            pass
     if win_format not in ("msix", "nsis"):
         raise ValueError(f"HERMES_DESKTOP_WIN_FORMAT must be 'msix' or 'nsis', got {win_format!r}")
     if win_format == "nsis":

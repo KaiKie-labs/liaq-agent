@@ -52,14 +52,19 @@ test('marking the icons toolset CommonJS is idempotent', () => {
 })
 
 test('requiresWindowsSigningTools: nsis does not need the MSIX signing toolchain', () => {
-  assert.equal(requiresWindowsSigningTools(['nsis'], 'win32'), false)
-  assert.equal(requiresWindowsSigningTools(['dir'], 'win32'), false)
+  assert.equal(requiresWindowsSigningTools(['nsis'], 'win32', {}), false)
+  assert.equal(requiresWindowsSigningTools(['dir'], 'win32', {}), false)
   assert.equal(requiresWindowsSigningTools(['nsis'], 'win32', { AZURE_SIGN_ENDPOINT: 'x', AZURE_SIGN_ACCOUNT: 'y', AZURE_SIGN_PROFILE: 'z' }), true)
 })
 
 test('requiresWindowsSigningTools: msix still needs the MSIX signing toolchain', () => {
   assert.equal(requiresWindowsSigningTools(['msix'], 'win32'), true)
   assert.equal(requiresWindowsSigningTools(['msix', 'nsis'], 'win32'), true)
+})
+
+test('requiresWindowsSigningTools: zip is a packaged format needing Windows tools', () => {
+  assert.equal(requiresWindowsSigningTools(['zip'], 'win32'), true)
+  assert.equal(requiresWindowsSigningTools(['zip'], 'win32', {}), true)
 })
 
 test('requiresWindowsSigningTools: non-Windows platforms never need it', () => {

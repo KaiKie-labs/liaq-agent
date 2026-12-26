@@ -23,7 +23,6 @@ on:
 
 permissions:
   contents: read
-  actions: write
 
 concurrency:
   group: desktop-nsis-installer-${{ github.ref }}
@@ -80,8 +79,8 @@ jobs:
             Get-ChildItem -LiteralPath release -Recurse | Select-Object -First 50 FullName
             throw 'no NSIS setup .exe found under release/'
           }
-          Write-Host "nsis-installer=$($installer.FullName)" >> $env:GITHUB_OUTPUT
-          Write-Host "nsis-installer-name=$($installer.Name)" >> $env:GITHUB_OUTPUT
+          "nsis-installer=$($installer.FullName)" >> $env:GITHUB_OUTPUT
+          "nsis-installer-name=$($installer.Name)" >> $env:GITHUB_OUTPUT
 
       - name: Upload NSIS installer artifact
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

@@ -1,0 +1,59 @@
+# AppVeyor CI configuration for Liaq Windows x64 NSIS installer
+#
+# Free for open-source public repositories (no credit card required).
+# Builds the genuine Liaq Electron desktop application as a Windows x64
+# NSIS installer, separate from the MSIX release path.
+#
+# To use: enable this repository in AppVeyor (https://ci.appveyor.com).
+# The repository owner must create the AppVeyor account and enable the
+# project; no payment details are required for the open-source plan.
+#
+# Build limits (free open-source plan):
+#   - 1 concurrent job
+#   - 60 minutes maximum per job
+#   - Windows Server 2019/2022 build workers
+#   - 1 GB build cache
+#   - Artifacts retained 1 month
+
+version: '{build}'
+
+image:
+  - Visual Studio 2022
+
+environment:
+  HERMES_DESKTOP_WIN_FORMAT: nsis
+  HERMES_DESKTOP_VARIANT: bundled
+  NODE_OPTIONS: '--max-old-space-size=16384'
+
+clone_depth: 1
+
+branches:
+  only:
+    - desktop/windows10-nsis-installer
+
+install:
+  - ps: >-
+      Install-Product node 22 LTS x64
+      Install-Product python 3.14 x64
+      npm install -g pnpm@12
+
+build_script:
+  - ps: >-
+      pnpm install --frozen-lockfile --filter "{./apps/desktop}..." --ignore-scripts
+      cd apps/desktop
+      python ../../scripts/bundles/desktop.py --win-format $env:HERMES_DESKTOP_WIN_FORMAT --variant $env:HERMES_DESKTOP_VARIANT --commit $env:APPVEYOR_PULL_REQUEST_COMMIT --work "$env:APPVEYOR_BUILD_FOLDER\.build\desktop-job" --cache "$env:APPVEYOR_BUILD_FOLDER\.cache\desktop-inputs"
+
+test: off
+
+artifacts:
+  - path: 'apps\desktop\release\*setup*win-x64*.exe'
+    name: Liaq NSIS Installer
+
+deploy: off
+
+notifications:
+  - provider: Email
+    to:
+      - your-email@example.com
+    on_build_success: false
+    on_build_failure: true

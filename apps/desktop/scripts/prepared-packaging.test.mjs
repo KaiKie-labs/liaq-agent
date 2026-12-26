@@ -105,13 +105,47 @@ test('packaged formats still require the archive and icon tools', async () => {
 
 test('readPackagingInputs: nsis on win32-x64 does not require Windows signing tools', async () => {
   const inputs = fixture()
+  const makensis = path.join(inputs.out, 'makensis.exe')
+  fs.writeFileSync(makensis, 'makensis fixture')
   const manifest = await prepared.publishPackagingInputs({
     ...inputs, target: 'win32-x64', formats: ['nsis'],
     toolsets: { sevenZip: inputs.sevenZip, icons: inputs.icons },
     windows: null,
+    makensis: { path: makensis, version: '3.09', digest: prepared.fileDigest(makensis) },
   })
   const result = prepared.readPackagingInputs(manifest, inputs.source, 'win32-x64')
   assert.deepEqual(result.formats, ['nsis'])
   assert.equal(result.windows, null)
   assert.equal(result.toolsets.winCodeSign, undefined)
+  assert.equal(result.makensis.path, makensis)
+  assert.equal(result.makensis.version, '3.09')
+})
+
+test('readPackagingInputs: nsis without makensis rejects receipt', async () => {
+  const inputs = fixture()
+  const manifest = await prepared.publishPackagingInputs({
+    ...inputs, target: 'win32-x64', formats: ['nsis'],
+    toolsets: { sevenZip: inputs.sevenZip, icons: inputs.icons },
+    windows: null,
+    makensis: null,
+  })
+  assert.throws(() => prepared.readPackagingInputs(manifest, inputs.source, 'win32-x64'), /Missing prepared NSIS compiler/)
+})
+
+test('readPackagingInputs: msix without makensis is valid', async () => {
+  const inputs = fixture()
+  const winCodeSign = path.join(inputs.out, 'winCodeSign')
+  fs.mkdirSync(winCodeSign, { recursive: true })
+  fs.writeFileSync(path.join(winCodeSign, 'makeappx.exe'), 'makeappx fixture')
+  fs.writeFileSync(path.join(winCodeSign, 'signtool.exe'), 'signtool fixture')
+  fs.writeFileSync(path.join(winCodeSign, 'Azure.CodeSigning.Dlib.dll'), 'dlib fixture')
+  const manifest = await prepared.publishPackagingInputs({
+    ...inputs, target: 'win32-x64', formats: ['msix'],
+    toolsets: { sevenZip: inputs.sevenZip, icons: inputs.icons, winCodeSign },
+    windows: { makeappx: path.join(winCodeSign, 'makeappx.exe'), signtool: path.join(winCodeSign, 'signtool.exe'), dlib: path.join(winCodeSign, 'Azure.CodeSigning.Dlib.dll') },
+    makensis: null,
+  })
+  const result = prepared.readPackagingInputs(manifest, inputs.source, 'win32-x64')
+  assert.deepEqual(result.formats, ['msix'])
+  assert.equal(result.makensis, null)
 })

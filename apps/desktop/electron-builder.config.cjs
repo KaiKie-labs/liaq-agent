@@ -409,10 +409,24 @@ function windowsSigning() {
   if (!azureSigning && !directSigntool) {
     return {}
   }
+  if (azureSigning) {
+    return {
+      sign: {
+        type: 'signtool',
+        sign: './scripts/batch-sign-binaries.mjs',
+        signingHashAlgorithms: ['sha256'],
+        publisherName: env.AZURE_SIGN_PUBLISHER
+      }
+    }
+  }
+  // Direct certificate path: Electron Builder's native certificateFile signing.
+  // batch-sign-binaries.mjs only supports Azure Trusted Signing (it requires
+  // the ATS dlib and .NET runtime), so a direct certificate must use the
+  // built-in signtool path instead of the custom script.
   return {
     sign: {
-      type: 'signtool',
-      sign: './scripts/batch-sign-binaries.mjs',
+      certificateFile: env.CSC_LINK || env.WIN_CSC_LINK,
+      certificatePassword: env.CSC_KEY_PASSWORD,
       signingHashAlgorithms: ['sha256'],
       publisherName: env.AZURE_SIGN_PUBLISHER
     }

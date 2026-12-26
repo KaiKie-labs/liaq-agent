@@ -161,6 +161,7 @@ export function runElectronBuilder(args, { spawn = spawnSync } = {}) {
     HERMES_PREPARED_NATIVE_DEPS: nativeDeps, HERMES_PREPARED_TARGET: inputs.target }
   if (inputs.dmgbuild) env.CUSTOM_DMGBUILD_PATH = inputs.dmgbuild
   if (inputs.windows?.dotnetRoot) env.DOTNET_ROOT = inputs.windows.dotnetRoot
+  if (inputs.makensis) env.MAKENSIS_PATH = inputs.makensis.path
   const result = spawn(process.execPath, [...preloads, path.join(builder, bin), ...args,
     '--config', process.env.HERMES_DESKTOP_EB_CONFIG || 'electron-builder.config.cjs', '--publish', 'never', `-c.electronDist=${inputs.electron}`,
     ...toolsetArguments(inputs)], { cwd: app, stdio: 'inherit', env })

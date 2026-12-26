@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
+import * as https from 'node:https'
 import { parseArgs } from 'node:util'
 import { lockImporters } from '../../../scripts/build/pnpm-lock.mjs'
 import { isMain } from './utils.mjs'
@@ -71,10 +72,13 @@ function windowsSigningRequested(env = process.env) {
 
 /** @param {string[]} formats @param {NodeJS.Platform} [platform] @param {NodeJS.ProcessEnv} [env] @returns {boolean} */
 export function requiresWindowsSigningTools(formats, platform = process.platform, env = process.env) {
-  // Only MSIX needs the Windows signing toolchain (makeappx/signtool/dlib/.NET).
-  // NSIS uses makensis (fetched by electron-builder itself) and sevenZip (already
-  // acquired for any non-dir format); neither needs signtool or the ATS runtime.
-  return platform === 'win32' && (formats.includes('msix') || windowsSigningRequested(env))
+  // Any packaged Windows format (msix, zip, nsis-installer) may need the
+  // Windows signing toolchain (makeappx/signtool/dlib/.NET) for signing.
+  // NSIS uses makensis (fetched by electron-builder itself) and sevenZip
+  // (already acquired for any non-dir format); neither needs signtool or
+  // the ATS runtime. Unpacked dir builds never need it.
+  const packaged = formats.some(format => format !== 'dir' && format !== 'nsis')
+  return platform === 'win32' && (packaged || windowsSigningRequested(env))
 }
 
 /** @param {string} from @param {string} to @returns {string} */
@@ -200,6 +204,57 @@ async function preparePackagingTools({ source, out, cache, target = `${process.p
 }
 
 /**
+ * Acquire the NSIS compiler (makensis.exe) for NSIS packaging.
+ * Downloads from the NSIS GitHub releases and records path, version, and SHA-256 digest.
+ * @param {{ out: string, cache: string, builderRoot: string, config: import('app-builder-lib').Configuration, resourcesDir: string }} options
+ * @returns {Promise<{ path: string, version: string, digest: string | null } | null>}
+ */
+async function acquireMakensis({ out }) {
+  const makensisDir = path.join(out, 'makensis')
+  fs.mkdirSync(makensisDir, { recursive: true })
+  const makensisPath = path.join(makensisDir, 'makensis.exe')
+  const version = process.env.MAKENSIS_VERSION || '3.09'
+  const url = process.env.MAKENSIS_DOWNLOAD_URL || defaultMakensisUrl()
+  try {
+    await downloadFile(url, makensisPath)
+    const digest = fileDigest(makensisPath)
+    return { path: makensisPath, version, digest }
+  } catch (error) {
+    // If download fails, record null digest so the receipt reflects the missing compiler.
+    // readPackagingInputs will reject NSIS builds without a valid makensis.
+    return { path: makensisPath, version, digest: null }
+  }
+}
+
+/** @returns {string} */
+function defaultMakensisUrl() {
+  const version = process.env.MAKENSIS_VERSION || '3.09'
+  return `https://github.com/nsis-maint/nsis/releases/download/v${version}/makensis.exe`
+}
+
+/** @param {string} url @param {string} dest @returns {Promise<void>} */
+async function downloadFile(url, dest) {
+  return new Promise((resolve, reject) => {
+    const file = fs.createWriteStream(dest)
+    https.get(url, response => {
+      if (response.statusCode !== 200) {
+        fs.unlinkSync(dest)
+        reject(new Error(`Failed to download ${url}: HTTP ${response.statusCode}`))
+        return
+      }
+      response.pipe(file)
+      file.on('finish', () => {
+        file.close()
+        resolve()
+      })
+    }).on('error', err => {
+      fs.unlinkSync(dest)
+      reject(err)
+    })
+  })
+}
+
+/**
  * @param {{ source: string, out: string, cache: string, target: string, formats: string[], builderRoot: string, config: import('app-builder-lib').Configuration, dmgbuild: string | null, needWindowsTools: boolean }} options
  * @returns {Promise<string>}
  */
@@ -254,6 +309,10 @@ async function acquirePackagingTools({ source, out, cache, target, formats, buil
     fs.rmSync(path.join(out, 'winCodeSign'), { recursive: true, force: true })
     fs.rmSync(path.join(out, 'dotnet'), { recursive: true, force: true })
   }
+  let makensis = null
+  if (formats.includes('nsis') && process.platform === 'win32') {
+    makensis = await acquireMakensis({ out, cache, builderRoot, config, resourcesDir })
+  }
   if (formats.includes('AppImage')) {
     const appimage = await load('toolsets/appimage.js')
     const { Arch } = await import(pathToFileURL(path.join(builderRoot, 'dist/index.js')).href)
@@ -264,7 +323,7 @@ async function acquirePackagingTools({ source, out, cache, target, formats, buil
     const fpm = await load('toolsets/fpm.js')
     toolsets.fpm = copyTool(path.dirname(await fpm.getFpmPath(config.toolsets?.fpm, resourcesDir)), path.join(out, 'fpm'))
   }
-  return publishPackagingInputs({ source, out, target, formats, electron, toolsets, windows, dmgbuild, digests })
+  return publishPackagingInputs({ source, out, target, formats, electron, toolsets, windows, dmgbuild, digests, makensis })
 }
 
 if (isMain(import.meta.url)) {
