@@ -157,6 +157,10 @@ def _build_prepared(prepared, builder_args: list[str], variant: str | None,
             pass
     if win_format not in ("msix", "nsis"):
         raise ValueError(f"HERMES_DESKTOP_WIN_FORMAT must be 'msix' or 'nsis', got {win_format!r}")
+    # NSIS is only supported on Windows x64/arm64. Reject unsupported
+    # architectures explicitly so the artifact name is never wrong.
+    if win_format == "nsis" and sys.platform != "win32":
+        raise ValueError(f"NSIS installer requires Windows (sys.platform={sys.platform!r}), not {sys.platform!r}")
     if win_format == "nsis":
         env["HERMES_DESKTOP_EB_CONFIG"] = "electron-builder.nsis.cjs"
     targets = {"win32": ["--win", win_format], "darwin": ["--mac", "dmg", "zip"], "linux": ["--linux", "AppImage"]}[sys.platform]

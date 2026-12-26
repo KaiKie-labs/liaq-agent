@@ -10,12 +10,6 @@ import { markIconsToolsetCommonJS, requiresWindowsSigningTools, packagingTargetA
 const roots = []
 afterEach(() => roots.splice(0).forEach(root => fs.rmSync(root, { recursive: true, force: true })))
 
-/**
- * Mirrors the packaged layout that breaks without the fix: an `icons` toolset
- * whose nearest enclosing package.json declares "type":"module" (the desktop
- * app's), so Node treats a .js script in it as a module.
- * @returns {{ out: string, icons: string }}
- */
 function iconsFixture() {
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'packager-icons-'))
   roots.push(out)
@@ -29,15 +23,10 @@ function iconsFixture() {
 
 test('icons toolset is marked CommonJS so Node can run the bundled icon-tool.js', () => {
   const { out, icons } = iconsFixture()
-
-  // Red on the base: without the marker the script is treated as ESM, so
-  // require is undefined and the run fails (the #132172 failure).
   const before = spawnSync(process.execPath, [path.join(icons, 'icon-tool.js')], { encoding: 'utf8' })
   assert.notEqual(before.status, 0)
   assert.match(before.stderr, /require is not defined|ES module/i)
-
   markIconsToolsetCommonJS(out)
-
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(icons, 'package.json'), 'utf8')), { type: 'commonjs' })
   const after = spawnSync(process.execPath, [path.join(icons, 'icon-tool.js')], { encoding: 'utf8' })
   assert.equal(after.status, 0)
@@ -80,4 +69,89 @@ test('packagingTargetArch: accepts current platform x64 and arm64', () => {
 test('packagingTargetArch: rejects unsupported architectures', () => {
   assert.throws(() => packagingTargetArch(`${process.platform}-ia32`), /requires a same-OS x64\/arm64 target/)
   assert.throws(() => packagingTargetArch(`other-${process.arch}`), /requires a same-OS x64\/arm64 target/)
+})
+
+test('electron-builder.config.cjs windowsSigning: no signing vars -> no signing', async () => {
+  const { createRequire } = await import('node:module')
+  const require = createRequire(import.meta.url)
+  const originalEnv = { ...process.env }
+  try {
+    process.env.AZURE_SIGN_ENDPOINT = ''
+    process.env.AZURE_SIGN_ACCOUNT = ''
+    process.env.AZURE_SIGN_PROFILE = ''
+    process.env.CSC_LINK = ''
+    process.env.WIN_CSC_LINK = ''
+    process.env.CSC_IDENTITY_AUTO_DISCOVERY = 'true'
+    delete require.cache[require.resolve('../electron-builder.config.cjs')]
+    const config = require('../electron-builder.config.cjs')
+    assert.equal(config.win.sign, undefined)
+  } finally {
+    process.env = originalEnv
+    delete require.cache[require.resolve('../electron-builder.config.cjs')]
+  }
+})
+
+test('electron-builder.config.cjs windowsSigning: Azure vars -> custom hook', async () => {
+  const { createRequire } = await import('node:module')
+  const require = createRequire(import.meta.url)
+  const originalEnv = { ...process.env }
+  try {
+    process.env.AZURE_SIGN_ENDPOINT = 'https://example.com'
+    process.env.AZURE_SIGN_ACCOUNT = 'account'
+    process.env.AZURE_SIGN_PROFILE = 'profile'
+    process.env.CSC_LINK = ''
+    process.env.WIN_CSC_LINK = ''
+    delete require.cache[require.resolve('../electron-builder.config.cjs')]
+    const config = require('../electron-builder.config.cjs')
+    assert.equal(config.win.sign.type, 'signtool')
+    assert.equal(config.win.sign.sign, './scripts/batch-sign-binaries.mjs')
+    assert.deepEqual(config.win.sign.signingHashAlgorithms, ['sha256'])
+  } finally {
+    process.env = originalEnv
+    delete require.cache[require.resolve('../electron-builder.config.cjs')]
+  }
+})
+
+test('electron-builder.config.cjs windowsSigning: direct cert only -> certificateFile (native Electron Builder)', async () => {
+  const { createRequire } = await import('node:module')
+  const require = createRequire(import.meta.url)
+  const originalEnv = { ...process.env }
+  try {
+    process.env.AZURE_SIGN_ENDPOINT = ''
+    process.env.AZURE_SIGN_ACCOUNT = ''
+    process.env.AZURE_SIGN_PROFILE = ''
+    process.env.CSC_LINK = 'https://cert.example.com/cert.pfx'
+    process.env.WIN_CSC_LINK = ''
+    process.env.CSC_KEY_PASSWORD = 'password'
+    process.env.CSC_IDENTITY_AUTO_DISCOVERY = 'true'
+    delete require.cache[require.resolve('../electron-builder.config.cjs')]
+    const config = require('../electron-builder.config.cjs')
+    assert.equal(config.win.sign.type, undefined)
+    assert.equal(config.win.sign.certificateFile, 'https://cert.example.com/cert.pfx')
+    assert.equal(config.win.sign.certificatePassword, 'password')
+    assert.deepEqual(config.win.sign.signingHashAlgorithms, ['sha256'])
+  } finally {
+    process.env = originalEnv
+    delete require.cache[require.resolve('../electron-builder.config.cjs')]
+  }
+})
+
+test('electron-builder.config.cjs windowsSigning: both Azure and direct cert -> Azure takes priority', async () => {
+  const { createRequire } = await import('node:module')
+  const require = createRequire(import.meta.url)
+  const originalEnv = { ...process.env }
+  try {
+    process.env.AZURE_SIGN_ENDPOINT = 'https://example.com'
+    process.env.AZURE_SIGN_ACCOUNT = 'account'
+    process.env.AZURE_SIGN_PROFILE = 'profile'
+    process.env.CSC_LINK = 'https://cert.example.com/cert.pfx'
+    delete require.cache[require.resolve('../electron-builder.config.cjs')]
+    const config = require('../electron-builder.config.cjs')
+    assert.equal(config.win.sign.type, 'signtool')
+    assert.equal(config.win.sign.sign, './scripts/batch-sign-binaries.mjs')
+    assert.equal(config.win.sign.certificateFile, undefined)
+  } finally {
+    process.env = originalEnv
+    delete require.cache[require.resolve('../electron-builder.config.cjs')]
+  }
 })
