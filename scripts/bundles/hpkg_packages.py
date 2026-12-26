@@ -22,7 +22,10 @@ import zipfile
 from pathlib import Path
 
 from pm.filesystem import is_junction, long_root
-from scripts.bundles.bytecode import verify_hpkg_archive_bytecode
+from scripts.bundles.bytecode import (
+    verify_hpkg_archive_bytecode,
+    _pyc_path_exceeds_windows_max_path,
+)
 
 HPKG_PILOT_PACKAGES: tuple[str, ...] = (
     "lark_oapi",
@@ -114,6 +117,17 @@ def _collect_package_members(
                     members.append((candidate.relative_to(site_packages).as_posix(), candidate))
                     continue
                 raise ValueError(f"ineligible non-Python file inside {pkg_dir.name}: {candidate.relative_to(site_packages)}")
+            # Windows MAX_PATH: py_compile's atomic temp file (<cfile>.{id(path)})
+            # cannot be created when the canonical cache path meets/exceeds 260
+            # chars, so these modules have no baked pyc (bake_bytecode tolerates
+            # them; they ship loose and cold-compile on first import). An .hpkg
+            # requires adjacent bytecode for every member, so they cannot be packed
+            # here — skip them instead of converting packaging corruption into a
+            # failed build.
+            if _pyc_path_exceeds_windows_max_path(
+                candidate, is_windows=(os.name == "nt")
+            ):
+                continue
             rel_py = candidate.relative_to(site_packages).as_posix()
             pyc_src = _cached_pyc_for_source(candidate)
             rel_pyc = rel_py[:-3] + ".pyc"
