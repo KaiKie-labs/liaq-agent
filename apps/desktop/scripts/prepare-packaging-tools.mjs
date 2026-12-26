@@ -4,6 +4,7 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import * as https from 'node:https'
+import { spawnSync } from 'node:child_process'
 import { parseArgs } from 'node:util'
 import { lockImporters } from '../../../scripts/build/pnpm-lock.mjs'
 import { isMain } from './utils.mjs'
@@ -210,31 +211,87 @@ async function preparePackagingTools({ source, out, cache, target = `${process.p
 
 /**
  * Acquire the NSIS compiler (makensis.exe) for NSIS packaging.
- * Downloads from the NSIS GitHub releases and records path, version, and SHA-256 digest.
+ * Downloads the NSIS binary distribution zip from SourceForge, extracts it,
+ * locates makensis.exe within the archive, and copies it to the output directory.
+ * Records path, version, and SHA-256 digest in the prepared receipt.
  * @param {{ out: string, cache: string, builderRoot: string, config: import('app-builder-lib').Configuration, resourcesDir: string }} options
  * @returns {Promise<{ path: string, version: string, digest: string | null } | null>}
  */
-async function acquireMakensis({ out }) {
+export async function acquireMakensis({ out }) {
   const makensisDir = path.join(out, 'makensis')
   fs.mkdirSync(makensisDir, { recursive: true })
   const makensisPath = path.join(makensisDir, 'makensis.exe')
   const version = process.env.MAKENSIS_VERSION || '3.09'
   const url = process.env.MAKENSIS_DOWNLOAD_URL || defaultMakensisUrl()
+
+  const tmpZip = path.join(makensisDir, '.nsis-download.zip')
+  const extractDir = path.join(makensisDir, '.nsis-extract')
+
   try {
-    await downloadFile(url, makensisPath)
+    await downloadFile(url, tmpZip)
+    await extractArchive(tmpZip, extractDir)
+    const sourceMakensis = findMakensisExe(extractDir, version)
+    if (!sourceMakensis) {
+      throw new Error(`makensis.exe not found in NSIS ${version} archive downloaded from ${url}`)
+    }
+    fs.copyFileSync(sourceMakensis, makensisPath)
     const digest = fileDigest(makensisPath)
     return { path: makensisPath, version, digest }
-  } catch (error) {
-    // If download fails, record null digest so the receipt reflects the missing compiler.
-    // readPackagingInputs will reject NSIS builds without a valid makensis.
-    return { path: makensisPath, version, digest: null }
+  } finally {
+    fs.rmSync(tmpZip, { force: true })
+    fs.rmSync(extractDir, { recursive: true, force: true })
   }
 }
 
-/** @returns {string} */
-function defaultMakensisUrl() {
+/** Extract a zip archive using PowerShell's Expand-Archive (Windows built-in). */
+export function extractArchive(zipPath, destDir) {
+  const result = spawnSync('powershell.exe', [
+    '-NoProfile', '-ExecutionPolicy', 'Bypass',
+    '-Command',
+    '$ErrorActionPreference="Stop"; Expand-Archive -Path $env:NSIS_ZIP -DestinationPath $env:NSIS_DEST -Force'
+  ], {
+    encoding: 'utf8',
+    env: { ...process.env, NSIS_ZIP: zipPath, NSIS_DEST: destDir }
+  })
+  if (result.status !== 0) {
+    throw new Error(`Failed to extract NSIS archive: ${result.stderr || result.stdout || 'unknown error'}`)
+  }
+}
+
+/** Find makensis.exe within extracted NSIS archive contents. */
+export function findMakensisExe(root, version) {
+  const candidates = [
+    path.join(root, 'makensis.exe'),
+    path.join(root, 'Bin', 'makensis.exe'),
+    path.join(root, 'nsis', 'makensis.exe'),
+    path.join(root, `nsis-${version}`, 'makensis.exe'),
+    path.join(root, `nsis-${version}`, 'Bin', 'makensis.exe'),
+  ]
+  for (const candidate of candidates) {
+    try {
+      if (fs.statSync(candidate).isFile()) return candidate
+    } catch { /* continue */ }
+  }
+  // Recursive fallback
+  function search(dir) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name)
+      if (entry.isDirectory()) {
+        const found = search(full)
+        if (found) return found
+      } else if (entry.name === 'makensis.exe') {
+        return full
+      }
+    }
+    return null
+  }
+  return search(root)
+}
+
+/** Default NSIS download URL: SourceForge binary distribution zip. */
+export function defaultMakensisUrl() {
   const version = process.env.MAKENSIS_VERSION || '3.09'
-  return `https://github.com/nsis-maint/nsis/releases/download/v${version}/makensis.exe`
+  return `https://sourceforge.net/projects/nsis/files/NSIS%203/${version}/nsis-${version}.zip/download`
 }
 
 /** @param {string} url @param {string} dest @returns {Promise<void>} */

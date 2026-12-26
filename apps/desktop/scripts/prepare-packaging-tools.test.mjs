@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { afterEach, test } from 'vitest'
-import { markIconsToolsetCommonJS, requiresWindowsSigningTools, packagingTargetArch } from './prepare-packaging-tools.mjs'
+import { markIconsToolsetCommonJS, requiresWindowsSigningTools, packagingTargetArch, findMakensisExe, extractArchive, defaultMakensisUrl, acquireMakensis } from './prepare-packaging-tools.mjs'
 
 /** @type {string[]} */
 const roots = []
@@ -154,4 +154,125 @@ test('electron-builder.config.cjs windowsSigning: both Azure and direct cert -> 
     process.env = originalEnv
     delete require.cache[require.resolve('../electron-builder.config.cjs')]
   }
+})
+
+test('findMakensisExe: finds makensis.exe at archive root', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'makensis-root-'))
+  roots.push(root)
+  fs.writeFileSync(path.join(root, 'makensis.exe'), 'fixture')
+  const found = findMakensisExe(root, '3.09')
+  assert.equal(found, path.join(root, 'makensis.exe'))
+})
+
+test('findMakensisExe: finds makensis.exe in Bin subdirectory', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'makensis-bin-'))
+  roots.push(root)
+  const binDir = path.join(root, 'Bin')
+  fs.mkdirSync(binDir, { recursive: true })
+  fs.writeFileSync(path.join(binDir, 'makensis.exe'), 'fixture')
+  const found = findMakensisExe(root, '3.09')
+  assert.equal(found, path.join(binDir, 'makensis.exe'))
+})
+
+test('findMakensisExe: returns null when makensis.exe is not present', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'makensis-empty-'))
+  roots.push(root)
+  fs.mkdirSync(path.join(root, 'Other'), { recursive: true })
+  fs.writeFileSync(path.join(root, 'Other', 'readme.txt'), 'fixture')
+  const found = findMakensisExe(root, '3.09')
+  assert.equal(found, null)
+})
+
+test('findMakensisExe: finds makensis.exe via recursive fallback', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'makensis-nested-'))
+  roots.push(root)
+  const deep = path.join(root, 'nsis-3.09', 'Bin', 'makensis.exe')
+  fs.mkdirSync(path.dirname(deep), { recursive: true })
+  fs.writeFileSync(deep, 'fixture')
+  const found = findMakensisExe(root, '3.09')
+  assert.equal(found, deep)
+})
+
+test('defaultMakensisUrl: returns SourceForge URL, not GitHub', () => {
+  const originalEnv = { ...process.env }
+  try {
+    delete process.env.MAKENSIS_DOWNLOAD_URL
+    delete process.env.MAKENSIS_VERSION
+    const url = defaultMakensisUrl()
+    assert.ok(url.startsWith('https://sourceforge.net/projects/nsis/'), `Expected SourceForge URL, got: ${url}`)
+    assert.ok(url.includes('nsis-3.09.zip/download'), `Expected nsis-3.09.zip, got: ${url}`)
+    assert.ok(!url.includes('github.com'), `Should not use GitHub releases, got: ${url}`)
+  } finally {
+    process.env = originalEnv
+  }
+})
+
+test('defaultMakensisUrl: honors MAKENSIS_VERSION env var', () => {
+  const originalEnv = { ...process.env }
+  try {
+    delete process.env.MAKENSIS_DOWNLOAD_URL
+    process.env.MAKENSIS_VERSION = '3.10'
+    const url = defaultMakensisUrl()
+    assert.ok(url.includes('nsis-3.10.zip/download'), `Expected nsis-3.10.zip, got: ${url}`)
+  } finally {
+    process.env = originalEnv
+  }
+})
+
+test('defaultMakensisUrl: returns SourceForge URL with version substitution', () => {
+  const originalEnv = { ...process.env }
+  try {
+    delete process.env.MAKENSIS_DOWNLOAD_URL
+    process.env.MAKENSIS_VERSION = '3.10'
+    const url = defaultMakensisUrl()
+    assert.ok(url.startsWith('https://sourceforge.net/projects/nsis/'), `Expected SourceForge URL, got: ${url}`)
+    assert.ok(url.includes('nsis-3.10.zip/download'), `Expected nsis-3.10.zip, got: ${url}`)
+    assert.ok(!url.includes('github.com'), `Should not use GitHub releases, got: ${url}`)
+  } finally {
+    process.env = originalEnv
+  }
+})
+
+test.runIf(process.platform === 'win32')('extractArchive: extracts zip and finds makensis.exe', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'makensis-extract-'))
+  roots.push(root)
+  // Create a minimal zip with makensis.exe using PowerShell
+  const zipPath = path.join(root, 'test.zip')
+  const extractDir = path.join(root, 'extracted')
+  fs.mkdirSync(extractDir, { recursive: true })
+  // Create makensis.exe in a temp dir, zip it
+  const srcDir = path.join(root, 'source')
+  fs.mkdirSync(srcDir, { recursive: true })
+  fs.writeFileSync(path.join(srcDir, 'makensis.exe'), 'makensis fixture')
+  // Zip it using PowerShell
+  const zipResult = spawnSync('powershell.exe', [
+    '-NoProfile', '-ExecutionPolicy', 'Bypass',
+    '-Command',
+    'Compress-Archive -Path $env:SRC/* -DestinationPath $env:ZIP -Force'
+  ], { encoding: 'utf8', env: { ...process.env, SRC: srcDir, ZIP: zipPath } })
+  assert.equal(zipResult.status, 0, `Zip creation failed: ${zipResult.stderr}`)
+  // Extract using our function
+  extractArchive(zipPath, extractDir)
+  const found = findMakensisExe(extractDir, '3.09')
+  assert.notEqual(found, null)
+  assert.ok(fs.existsSync(found))
+})
+
+test('acquireMakensis: throws on invalid download URL instead of silent fallback', async () => {
+  const { acquireMakensis } = await import('./prepare-packaging-tools.mjs')
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'makensis-acquire-'))
+  roots.push(out)
+  const originalEnv = { ...process.env }
+  try {
+    process.env.MAKENSIS_DOWNLOAD_URL = 'https://example.com/nonexistent/nsis.zip'
+    await assert.rejects(
+      acquireMakensis({ out }),
+      /Failed to download|makensis.exe not found|Failed to extract/
+    )
+  } finally {
+    process.env = originalEnv
+  }
+  // Verify no stale makensis.exe was left behind
+  const makensisPath = path.join(out, 'makensis', 'makensis.exe')
+  assert.equal(fs.existsSync(makensisPath), false)
 })
