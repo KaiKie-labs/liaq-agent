@@ -15,7 +15,7 @@
 #   - 1 GB build cache
 #   - Artifacts retained 1 month
 
-version: '{build}'
+version: '1.0.{build}'
 
 image:
   - Visual Studio 2022
