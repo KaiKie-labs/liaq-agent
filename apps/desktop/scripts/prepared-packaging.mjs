@@ -3,9 +3,8 @@ import path from 'node:path'
 import { createHash } from 'node:crypto'
 
 /** @typedef {{ path: string, digest: string }} PreparedFile */
-/** @typedef {{ sevenZip?: string, icons?: string, winCodeSign?: string, appimage?: string, fpm?: string }} PackagingToolsets */
-/** @typedef {{ path: string, version: string, digest: string | null }} MakensisTool */
-/** @typedef {{ schema: number, source: string, out: string, identity: string, target: string, formats: string[], electron: string, toolsets: PackagingToolsets, windows: import('./windows-bundle-tools.mjs').WindowsBundleTools | null, dmgbuild: string | null, files: PreparedFile[], digests?: Record<string, string>, makensis?: MakensisTool | null }} PreparedPackaging */
+/** @typedef {{ sevenZip?: string, icons?: string, winCodeSign?: string, appimage?: string, fpm?: string, nsis?: string }} PackagingToolsets */
+/** @typedef {{ schema: number, source: string, out: string, identity: string, target: string, formats: string[], electron: string, toolsets: PackagingToolsets, windows: import('./windows-bundle-tools.mjs').WindowsBundleTools | null, dmgbuild: string | null, files: PreparedFile[], digests?: Record<string, string> }} PreparedPackaging */
 
 /** @param {string} message @returns {Error} */
 export function preparationRequired(message) {
@@ -72,7 +71,7 @@ function assertOwned(root, file) {
 /**
  * Publish only after every selected supplier completed. The receipt is job-local,
  * not a cache attestation; trusted cache writers remain a prerequisite.
- * @param {{ source: string, out: string, target: string, formats: string[], electron: string, toolsets: PackagingToolsets, windows?: import('./windows-bundle-tools.mjs').WindowsBundleTools | null, dmgbuild?: string | null, digests?: Record<string, string>, makensis?: MakensisTool | null }} inputs
+ * @param {{ source: string, out: string, target: string, formats: string[], electron: string, toolsets: PackagingToolsets, windows?: import('./windows-bundle-tools.mjs').WindowsBundleTools | null, dmgbuild?: string | null, digests?: Record<string, string> }} inputs
  * @returns {Promise<string>}
  */
 export async function publishPackagingInputs(inputs) {
@@ -80,7 +79,6 @@ export async function publishPackagingInputs(inputs) {
   const paths = [inputs.electron, ...Object.values(inputs.toolsets)]
   if (inputs.windows?.dotnetRoot) paths.push(inputs.windows.dotnetRoot)
   if (inputs.dmgbuild) paths.push(path.dirname(inputs.dmgbuild))
-  if (inputs.makensis) paths.push(inputs.makensis.path)
   const files = paths.map(file => {
     assertOwned(out, file)
     return { path: file, digest: treeDigest(file) }
@@ -92,7 +90,6 @@ export async function publishPackagingInputs(inputs) {
     formats: inputs.formats, electron: inputs.electron, toolsets: inputs.toolsets,
     windows: inputs.windows ?? null, dmgbuild: inputs.dmgbuild ?? null, files,
     digests: inputs.digests ? Object.fromEntries(inputs.digests) : null,
-    makensis: inputs.makensis ?? null,
   }
   const manifest = path.join(out, 'prepared.json')
   fs.writeFileSync(`${manifest}.tmp`, JSON.stringify(result, null, 2) + '\n')
@@ -119,15 +116,16 @@ export function readPackagingInputs(manifest, source, target = `${process.platfo
       throw preparationRequired('Missing archive or icon tool selection')
     }
     const required = [result.electron, ...Object.values(result.toolsets)]
-    // MSIX requires the Windows signing toolchain; NSIS requires makensis.
-    // Treat nsis like dir for winCodeSign, but require makensis for nsis.
+    // MSIX requires the Windows signing toolchain; NSIS does not — it stages its
+    // own toolset. Treat nsis like dir for winCodeSign, but require the staged nsis.
     if (target.startsWith('win32-') && (result.formats.some(format => format !== 'dir' && format !== 'nsis') || result.windows)) {
       if (!result.windows || !result.toolsets.winCodeSign) throw preparationRequired('Missing Windows tool selection')
       if (result.windows?.dotnetRoot) required.push(result.windows.dotnetRoot)
     }
     if (result.formats.includes('nsis') && target.startsWith('win32-')) {
-      if (!result.makensis || !result.makensis.path) throw preparationRequired('Missing prepared NSIS compiler (makensis)')
-      required.push(result.makensis.path)
+      // The staged nsis toolset directory is already in `required` via Object.values,
+      // so the loop below applies its assertOwned + treeDigest checks unchanged.
+      if (!result.toolsets.nsis) throw preparationRequired('Missing prepared NSIS toolset')
     }
     if (result.formats.includes('dmg')) {
       if (!result.dmgbuild) throw preparationRequired('Missing prepared dmgbuild')

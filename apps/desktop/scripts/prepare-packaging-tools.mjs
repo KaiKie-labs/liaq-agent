@@ -3,8 +3,6 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
-import * as https from 'node:https'
-import { spawnSync } from 'node:child_process'
 import { parseArgs } from 'node:util'
 import { lockImporters } from '../../../scripts/build/pnpm-lock.mjs'
 import { isMain } from './utils.mjs'
@@ -210,110 +208,41 @@ async function preparePackagingTools({ source, out, cache, target = `${process.p
 }
 
 /**
- * Acquire the NSIS compiler (makensis.exe) for NSIS packaging.
- * Downloads the NSIS binary distribution zip from SourceForge, extracts it,
- * locates makensis.exe within the archive, and copies it to the output directory.
- * Records path, version, and SHA-256 digest in the prepared receipt.
- * @param {{ out: string, cache: string, builderRoot: string, config: import('app-builder-lib').Configuration, resourcesDir: string }} options
- * @returns {Promise<{ path: string, version: string, digest: string | null } | null>}
+ * The staged NSIS toolset must present the tree electron-builder's legacy
+ * bundle path expects: Bin/makensis.exe, elevate.exe, Stubs, Include and
+ * Plugins, and no makensis.cmd. A staged makensis.cmd would route the build
+ * through the batch launcher, whose arguments cross-spawn 7.1.2 double-quotes
+ * (the `-XOutFile ""...""` "unterminated string" failure, electron-builder
+ * #10689); running Bin/makensis.exe directly with NSISDIR set avoids it.
+ * @param {string} dir staged toolset directory
  */
-export async function acquireMakensis({ out }) {
-  const makensisDir = path.join(out, 'makensis')
-  fs.mkdirSync(makensisDir, { recursive: true })
-  const makensisPath = path.join(makensisDir, 'makensis.exe')
-  const version = process.env.MAKENSIS_VERSION || '3.09'
-  const url = process.env.MAKENSIS_DOWNLOAD_URL || defaultMakensisUrl()
-
-  const tmpZip = path.join(makensisDir, '.nsis-download.zip')
-  const extractDir = path.join(makensisDir, '.nsis-extract')
-
-  try {
-    await downloadFile(url, tmpZip)
-    await extractArchive(tmpZip, extractDir)
-    const sourceMakensis = findMakensisExe(extractDir, version)
-    if (!sourceMakensis) {
-      throw new Error(`makensis.exe not found in NSIS ${version} archive downloaded from ${url}`)
-    }
-    fs.copyFileSync(sourceMakensis, makensisPath)
-    const digest = fileDigest(makensisPath)
-    return { path: makensisPath, version, digest }
-  } finally {
-    fs.rmSync(tmpZip, { force: true })
-    fs.rmSync(extractDir, { recursive: true, force: true })
+export function assertPreparedNsisToolset(dir) {
+  for (const relative of ['Bin/makensis.exe', 'elevate.exe', 'Stubs', 'Include', 'Plugins']) {
+    const entry = path.join(dir, relative)
+    if (!fs.existsSync(entry)) throw new Error(`Prepared NSIS toolset is missing ${relative}: ${entry}`)
   }
+  const launcher = path.join(dir, 'makensis.cmd')
+  if (fs.existsSync(launcher)) throw new Error(`Prepared NSIS toolset must not contain makensis.cmd: ${launcher}`)
 }
 
-/** Extract a zip archive using PowerShell's Expand-Archive (Windows built-in). */
-export function extractArchive(zipPath, destDir) {
-  const result = spawnSync('powershell.exe', [
-    '-NoProfile', '-ExecutionPolicy', 'Bypass',
-    '-Command',
-    '$ErrorActionPreference="Stop"; Expand-Archive -Path $env:NSIS_ZIP -DestinationPath $env:NSIS_DEST -Force'
-  ], {
-    encoding: 'utf8',
-    env: { ...process.env, NSIS_ZIP: zipPath, NSIS_DEST: destDir }
-  })
-  if (result.status !== 0) {
-    throw new Error(`Failed to extract NSIS archive: ${result.stderr || result.stdout || 'unknown error'}`)
-  }
-}
-
-/** Find makensis.exe within extracted NSIS archive contents. */
-export function findMakensisExe(root, version) {
-  const candidates = [
-    path.join(root, 'makensis.exe'),
-    path.join(root, 'Bin', 'makensis.exe'),
-    path.join(root, 'nsis', 'makensis.exe'),
-    path.join(root, `nsis-${version}`, 'makensis.exe'),
-    path.join(root, `nsis-${version}`, 'Bin', 'makensis.exe'),
-  ]
-  for (const candidate of candidates) {
-    try {
-      if (fs.statSync(candidate).isFile()) return candidate
-    } catch { /* continue */ }
-  }
-  // Recursive fallback
-  function search(dir) {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, entry.name)
-      if (entry.isDirectory()) {
-        const found = search(full)
-        if (found) return found
-      } else if (entry.name === 'makensis.exe') {
-        return full
-      }
-    }
-    return null
-  }
-  return search(root)
-}
-
-/** Default NSIS download URL: SourceForge binary distribution zip. */
-export function defaultMakensisUrl() {
-  const version = process.env.MAKENSIS_VERSION || '3.09'
-  return `https://sourceforge.net/projects/nsis/files/NSIS%203/${version}/nsis-${version}.zip/download`
-}
-
-/** @param {string} url @param {string} dest @returns {Promise<void>} */
-async function downloadFile(url, dest) {
-  return new Promise((resolve, reject) => {
-    const file = fs.createWriteStream(dest)
-    https.get(url, response => {
-      if (response.statusCode !== 200) {
-        fs.unlinkSync(dest)
-        reject(new Error(`Failed to download ${url}: HTTP ${response.statusCode}`))
-        return
-      }
-      response.pipe(file)
-      file.on('finish', () => {
-        file.close()
-        resolve()
-      })
-    }).on('error', err => {
-      fs.unlinkSync(dest)
-      reject(err)
-    })
-  })
+/**
+ * Stage electron-builder's checksummed NSIS bundle as a prepared toolset: the
+ * `windows` tree (Bin/makensis.exe, Stubs, Include, Plugins, ...) with
+ * elevate.exe copied to its root. The bundle root's makensis.cmd launcher is
+ * deliberately not staged, so the builder resolves Bin/makensis.exe directly.
+ * @param {string} bundleDir extracted nsis-bundle root (contains windows/ and elevate.exe)
+ * @param {string} out packaged tools output root
+ * @returns {string} staged toolset directory
+ */
+export function stageNsisToolset(bundleDir, out) {
+  const windowsDir = path.join(bundleDir, 'windows')
+  const elevate = path.join(bundleDir, 'elevate.exe')
+  if (!fs.existsSync(windowsDir)) throw new Error(`NSIS bundle is missing its windows tree: ${windowsDir}`)
+  if (!fs.existsSync(elevate)) throw new Error(`NSIS bundle is missing elevate.exe: ${elevate}`)
+  const staged = copyTool(windowsDir, path.join(out, 'nsis'))
+  fs.copyFileSync(elevate, path.join(staged, 'elevate.exe'))
+  assertPreparedNsisToolset(staged)
+  return staged
 }
 
 /**
@@ -371,9 +300,13 @@ async function acquirePackagingTools({ source, out, cache, target, formats, buil
     fs.rmSync(path.join(out, 'winCodeSign'), { recursive: true, force: true })
     fs.rmSync(path.join(out, 'dotnet'), { recursive: true, force: true })
   }
-  let makensis = null
   if (formats.includes('nsis') && process.platform === 'win32') {
-    makensis = await acquireMakensis({ out, cache, builderRoot, config, resourcesDir })
+    // Stage electron-builder's own checksummed NSIS bundle as a prepared toolset
+    // (the windows tree + elevate.exe, no makensis.cmd launcher) so packaging runs
+    // Bin/makensis.exe directly instead of the batch launcher that mis-quotes -X.
+    const nsis = await load('toolsets/nsis.js')
+    const entry = await nsis.getMakeNsisPath(config.toolsets?.nsis, resourcesDir)
+    toolsets.nsis = stageNsisToolset(path.dirname(entry.path), out)
   }
   if (formats.includes('AppImage')) {
     const appimage = await load('toolsets/appimage.js')
@@ -385,7 +318,7 @@ async function acquirePackagingTools({ source, out, cache, target, formats, buil
     const fpm = await load('toolsets/fpm.js')
     toolsets.fpm = copyTool(path.dirname(await fpm.getFpmPath(config.toolsets?.fpm, resourcesDir)), path.join(out, 'fpm'))
   }
-  return publishPackagingInputs({ source, out, target, formats, electron, toolsets, windows, dmgbuild, digests, makensis })
+  return publishPackagingInputs({ source, out, target, formats, electron, toolsets, windows, dmgbuild, digests })
 }
 
 if (isMain(import.meta.url)) {

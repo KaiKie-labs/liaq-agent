@@ -48,6 +48,12 @@ build_script:
   - ps: |
       pnpm install --frozen-lockfile --filter "{./apps/desktop}..." --ignore-scripts
       cd apps/desktop
+      # NSIS toolchain contract tests gate the build. They need no postinstall
+      # scripts: vitest is a desktop devDependency and esbuild resolves its
+      # @esbuild/win32-x64 optionalDependency directly, so the --ignore-scripts
+      # install above is sufficient. Fails the build on a non-zero exit code.
+      pnpm exec vitest run --project electron scripts/prepare-packaging-tools.test.mjs scripts/prepared-packaging.test.mjs
+      if ($LASTEXITCODE -ne 0) { throw "packaging toolset contract tests failed with exit code $LASTEXITCODE" }
       py -3.14 ../../scripts/bundles/desktop.py --win-format $env:HERMES_DESKTOP_WIN_FORMAT --variant $env:HERMES_DESKTOP_VARIANT --commit $env:APPVEYOR_REPO_COMMIT --work "$env:APPVEYOR_BUILD_FOLDER\.build\desktop-job" --cache "$env:APPVEYOR_BUILD_FOLDER\.cache\desktop-inputs"
 
 test: off
