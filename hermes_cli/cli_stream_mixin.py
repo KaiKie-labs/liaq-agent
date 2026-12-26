@@ -11,6 +11,7 @@ import json
 import re
 import shutil
 import textwrap
+import threading
 import time
 
 from contextlib import contextmanager
@@ -554,7 +555,22 @@ class CLIStreamMixin:
             except Exception:
                 pass
 
-    def _flush_stream(self) -> None:
+    def _flush_stream(self, *, blocking: bool = True) -> None:
+        """Flush the streamed reply, serializing with a per-CLI lock.
+
+        ``blocking=False`` is used when settling an abandoned turn; if another
+        flush holds the lock, the new flush is skipped instead of blocking the
+        turn that is already being abandoned.
+        """
+        lock = self.__dict__.setdefault("_stream_flush_lock", threading.Lock())
+        if not lock.acquire(blocking=blocking):
+            return
+        try:
+            self._flush_stream_locked()
+        finally:
+            lock.release()
+
+    def _flush_stream_locked(self) -> None:
         """Emit any remaining partial line from the stream buffer and close the box."""
         from agent.markdown_tables import is_table_divider, looks_like_table_row
         from cli import _ACCENT, _RST, _cprint, _strip_markdown_syntax
@@ -589,6 +605,17 @@ class CLIStreamMixin:
                 _cprint(f"{_ACCENT}╰{'─' * (w - 2)}╯{_RST}")
         self._stream_box_live = False
         self._release_held_status_lines()
+
+    def _reply_before_card(self, unstreamed: str) -> None:
+        """A job card is about to open under this turn's reply, or a streamed reply's
+        ``message.complete`` arrived: print the streamed reply's unfinished last line
+        and close its box, or print the *unstreamed* text's reply box
+        (``display.streaming: false``, job card only).
+        """
+        self._flush_stream()
+        if unstreamed:
+            from hermes_cli.cli_chat_turn_mixin import print_reply_box
+            print_reply_box(self, unstreamed)
 
     def _reset_stream_state(self) -> None:
         """Reset streaming state before each agent invocation."""
