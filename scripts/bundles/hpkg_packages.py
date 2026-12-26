@@ -96,9 +96,17 @@ def _fail_walk(error: OSError) -> None:
 
 def _collect_package_members(
     site_packages: Path, pkg_dir: Path, dist_info: Path
-) -> list[tuple[str, Path]]:
-    """Validate pure-Python eligibility and collect ``(archive_rel_path, source_path)`` pairs."""
+) -> tuple[list[tuple[str, Path]], list[Path]]:
+    """Validate pure-Python eligibility and collect ``(archive_rel_path, source_path)`` pairs.
+
+    Returns the members plus every ``.py`` module that cannot be packed because its
+    canonical pyc path meets Windows MAX_PATH: py_compile cannot write an adjacent
+    pyc there, and zipimport cannot load a bare ``.py`` from an archive. Callers
+    must not pack such a package — the loose directory is removed after a successful
+    pack, so dropping individual modules would leave the package unimportable.
+    """
     members: list[tuple[str, Path]] = []
+    max_path_limited: list[Path] = []
     for directory, dirs, files in os.walk(pkg_dir, onerror=_fail_walk):
         current = Path(directory)
         dirs.sort()
@@ -127,6 +135,7 @@ def _collect_package_members(
             if _pyc_path_exceeds_windows_max_path(
                 candidate, is_windows=(os.name == "nt")
             ):
+                max_path_limited.append(candidate)
                 continue
             rel_py = candidate.relative_to(site_packages).as_posix()
             pyc_src = _cached_pyc_for_source(candidate)
@@ -149,7 +158,7 @@ def _collect_package_members(
             members.append((rel, candidate))
 
     members.sort(key=lambda item: item[0])
-    return members
+    return members, max_path_limited
 
 
 def _write_deterministic_hpkg(archive_path: Path, members: list[tuple[str, Path]]) -> None:
@@ -280,6 +289,25 @@ def _compile_deterministic_pycs(
     return compiled
 
 
+def _drop_stale_package_artifacts(site_packages: Path, package_name: str) -> None:
+    """Remove a previous .hpkg/pth entry for a package that cannot be packed.
+
+    A stale archive would shadow the loose package and still omit the MAX_PATH
+    modules, so it must not survive a decision to leave the package loose.
+    """
+    archive = site_packages / f"{package_name}.hpkg"
+    archive.unlink(missing_ok=True)
+    pth = site_packages / HPKG_PTH_NAME
+    if not pth.is_file():
+        return
+    lines = [line.strip() for line in pth.read_text(encoding="utf-8-sig").splitlines() if line.strip()]
+    remaining = [line for line in lines if line != archive.name]
+    if remaining:
+        pth.write_text("\n".join(remaining) + "\n", encoding="utf-8")
+    else:
+        pth.unlink(missing_ok=True)
+
+
 def pack_site_package_hpkg(site_packages: Path, package_name: str, python: Path) -> dict | None:
     """Pack one eligible pure-Python package inside *site_packages* into ``<package_name>.hpkg``.
 
@@ -292,7 +320,14 @@ def pack_site_package_hpkg(site_packages: Path, package_name: str, python: Path)
     if not pkg_dir.is_dir():
         return None
     dist_info = _find_matching_dist_info(site, package_name)
-    raw_members = _collect_package_members(site, pkg_dir, dist_info)
+    raw_members, max_path_limited = _collect_package_members(site, pkg_dir, dist_info)
+    if max_path_limited:
+        # An .hpkg requires an adjacent .pyc for every .py, and py_compile cannot
+        # write a pyc whose canonical cache path meets MAX_PATH. Packing the
+        # package would drop those modules and delete the loose directory, so the
+        # package must stay loose and cold-compile on first import instead.
+        _drop_stale_package_artifacts(site, package_name)
+        return None
     py_members = [(rel, src) for rel, src in raw_members if rel.endswith(".py")]
     archive_name = f"{package_name}.hpkg"
     archive_path = site / archive_name
