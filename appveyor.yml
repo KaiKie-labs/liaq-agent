@@ -33,20 +33,27 @@ branches:
 
 install:
   - ps: |
-      Install-Product node 26 LTS x64
-      Install-Product python 3.14 x64
+      # Install Node.js 26 (project requires >=26)
+      Install-Product node 26 x64
+      # Verify Node.js version and architecture
+      node --version
+      node -e "const arch = process.arch; console.log('Node arch:', arch); if (arch !== 'x64') { throw new Error('Node.js must be x64, got ' + arch); }"
       npm install -g pnpm@12
+      pnpm --version
+      # Verify Python 3.14 (pre-installed on VS 2022 image at C:\Python314-x64)
+      py -3.14 --version
+      py -3.14 -c "import sys, struct; print('Python:', sys.version); print('Python exe:', sys.executable); print('Python arch:', struct.calcsize('P') * 8, 'bit'); assert struct.calcsize('P') * 8 == 64, 'Python must be 64-bit'"
 
 build_script:
   - ps: |
       pnpm install --frozen-lockfile --filter "{./apps/desktop}..." --ignore-scripts
       cd apps/desktop
-      python ../../scripts/bundles/desktop.py --win-format $env:HERMES_DESKTOP_WIN_FORMAT --variant $env:HERMES_DESKTOP_VARIANT --commit $env:APPVEYOR_REPO_COMMIT --work "$env:APPVEYOR_BUILD_FOLDER\\.build\\desktop-job" --cache "$env:APPVEYOR_BUILD_FOLDER\\.cache\\desktop-inputs"
+      py -3.14 ../../scripts/bundles/desktop.py --win-format $env:HERMES_DESKTOP_WIN_FORMAT --variant $env:HERMES_DESKTOP_VARIANT --commit $env:APPVEYOR_REPO_COMMIT --work "$env:APPVEYOR_BUILD_FOLDER\.build\desktop-job" --cache "$env:APPVEYOR_BUILD_FOLDER\.cache\desktop-inputs"
 
 test: off
 
 artifacts:
-  - path: 'apps\\desktop\\release\\*setup*win-x64*.exe'
+  - path: 'apps\desktop\release\*setup*win-x64*.exe'
     name: Liaq NSIS Installer
 
 deploy: off
