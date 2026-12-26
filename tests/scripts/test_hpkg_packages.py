@@ -471,6 +471,23 @@ def test_pack_pilot_site_packages_skips_only_the_affected_package(tmp_path, monk
         check=True,
     )
 
+    # A pilot package after the affected one must still be packed: the skip
+    # must not abort the rest of the pilot loop.
+    after = site / "cdp_use"
+    after.mkdir()
+    (after / "__init__.py").write_text('VALUE = "after"\n', encoding="utf-8")
+    after_dist = site / "cdp_use-1.0.0.dist-info"
+    after_dist.mkdir()
+    (after_dist / "METADATA").write_text(
+        "Metadata-Version: 2.1\nName: cdp-use\nVersion: 1.0.0\n", encoding="utf-8"
+    )
+    (after_dist / "top_level.txt").write_text("cdp_use\n", encoding="utf-8")
+    subprocess.run(
+        [sys.executable, "-I", "-m", "compileall", "-q", "-f",
+         "--invalidation-mode", "unchecked-hash", str(after / "__init__.py")],
+        check=True,
+    )
+
     def fake_exceeds(path: Path, *, is_windows: bool) -> bool:
         return len(cache_from_source(str(path))) + _ID_MARGIN >= _MAX_PATH
 
@@ -479,7 +496,7 @@ def test_pack_pilot_site_packages_skips_only_the_affected_package(tmp_path, monk
     )
 
     packed = hpkg_packages.pack_pilot_site_packages(site, Path(sys.executable))
-    assert [info["package"] for info in packed] == ["lark_oapi"]
+    assert [info["package"] for info in packed] == ["lark_oapi", "cdp_use"]
     assert not (site / "elevenlabs.hpkg").exists()
     assert (eleven / "__init__.py").is_file()
     assert long_mod.is_file()
