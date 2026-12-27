@@ -101,8 +101,9 @@ iex (irm https://hermesagent.com/install.ps1) -Product liaq
 - The installer bootstraps its own pinned Git and uv; neither needs to be on PATH.
 - The `liaq` (or `hermes`) command is published to `%LOCALAPPDATA%\<product>\bin` and
   added to the User PATH, so it resolves in new PowerShell / CMD sessions.
-- Liaq honors `LIAQ_HOME` over `HERMES_HOME`, and falls back to `~/.liaq` when neither
-  is set; Hermes falls back to `~/.hermes`.
+- Liaq uses `LIAQ_HOME`, else `%LOCALAPPDATA%\liaq` on Windows or `~/.liaq` elsewhere; it
+  ignores `HERMES_HOME`, so an existing Hermes install is left alone. Hermes uses
+  `HERMES_HOME` and falls back to `~/.hermes`.
 
 Updates and reruns preserve user configuration; use `liaq uninstall` / `hermes
 uninstall` (with `--full` to also erase data) to remove a Windows installation.
@@ -145,12 +146,14 @@ docker run --rm -it \
   liaq-runtime:stage2
 ```
 
-Run the `liaq` command explicitly (Liaq resolves `LIAQ_HOME` > `HERMES_HOME`;
-the image sets `HERMES_HOME=/opt/data`, so mount the Liaq home there):
+Run the `liaq` command explicitly. Liaq ignores the image's `HERMES_HOME`, so set
+`LIAQ_HOME=/opt/data` to make it use the mounted directory (without it, Liaq uses
+`/opt/data/.liaq`):
 
 ```bash
 docker run --rm -it \
   -v "$HOME/.liaq:/opt/data" \
+  -e LIAQ_HOME=/opt/data \
   liaq-runtime:stage2 liaq
 ```
 
@@ -161,6 +164,7 @@ image or pass them as build arguments:
 docker run --rm -it \
   -v "$HOME/.liaq:/opt/data" \
   --env-file .env \
+  -e LIAQ_HOME=/opt/data \
   liaq-runtime:stage2 liaq
 ```
 

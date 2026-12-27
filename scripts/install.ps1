@@ -349,7 +349,11 @@ function Initialize-ResolvedPaths {
         ConvertTo-LongPath $HermesHome
     } else {
         ConvertTo-LongPath $(
-            if ($env:HERMES_HOME) { $env:HERMES_HOME } else { "$env:LOCALAPPDATA\$defaultProductRoot" }
+            # liaq reads LIAQ_HOME and never HERMES_HOME (liaq_cli/main.py), so
+            # an existing Hermes install must not decide where liaq is set up.
+            if ($Product -ceq 'liaq' -and $env:LIAQ_HOME) { $env:LIAQ_HOME }
+            elseif ($Product -cne 'liaq' -and $env:HERMES_HOME) { $env:HERMES_HOME }
+            else { "$env:LOCALAPPDATA\$defaultProductRoot" }
         )
     }
     $resolvedDir = if ($script:BoundParams.ContainsKey('InstallDir')) {
@@ -1543,6 +1547,21 @@ function Stage-Config {
     $cfgExample = Join-Path $InstallDir "cli-config.yaml.example"
     if (-not (Test-Path $cfg) -and (Test-Path $cfgExample)) { Copy-Item $cfgExample $cfg }
     Write-Ok "config prepared in $HermesHome"
+    if ($Product -ceq 'liaq') { Write-LiaqHomeNotices }
+}
+
+# Earlier liaq installs could land in a Hermes home. Nothing there is moved or
+# deleted; say what liaq will not read so the user can copy it themselves.
+function Write-LiaqHomeNotices {
+    $runtimeHome = "$env:LOCALAPPDATA\liaq"
+    if ($env:LIAQ_HOME) { $runtimeHome = $env:LIAQ_HOME }
+    if ((ConvertTo-LongPath $runtimeHome).TrimEnd('\', '/') -ne "$HermesHome".TrimEnd('\', '/')) {
+        Write-Warn "liaq reads its settings from $runtimeHome, not $HermesHome; set LIAQ_HOME=$HermesHome to use this directory"
+    }
+    $old = "$env:LOCALAPPDATA\hermes"
+    if (Test-Path (Join-Path $old 'liaq-agent')) {
+        Write-Warn "an earlier Liaq checkout is in $old\liaq-agent; it was left untouched, and liaq does not read $old"
+    }
 }
 
 function Invoke-InstalledHermes([string[]]$CommandArgs, [string]$Module = 'hermes_cli.main') {

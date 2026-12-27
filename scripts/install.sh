@@ -30,12 +30,9 @@ CHANNEL="${HERMES_INSTALL_CHANNEL:-}"
 # default data directory, and help text.
 PRODUCT="${HERMES_INSTALL_PRODUCT:-hermes}"
 INSTALL_DIR="${HERMES_INSTALL_DIR:-}"
-# Default data directory for this product; may be overridden by LIAQ_HOME/HERMES_HOME.
-if [ "$PRODUCT" = liaq ]; then
-    HERMES_HOME="${LIAQ_HOME:-${HERMES_HOME:-$HOME/.liaq}}"
-else
-    HERMES_HOME="${HERMES_HOME:-$HOME/.hermes}"
-fi
+# --hermes-home; the default data directory is resolved after parsing, because
+# it depends on --product.
+HOME_FLAG=""
 STAGE=""
 WANT_MANIFEST=false
 JSON=false
@@ -67,7 +64,7 @@ while [ $# -gt 0 ]; do
                 --commit|-Commit) INSTALL_COMMIT="$2" ;;
                 --channel|-Channel) CHANNEL="$2" ;;
                 --dir) INSTALL_DIR="$2" ;;
-                --hermes-home|-HermesHome) HERMES_HOME="$2" ;;
+                --hermes-home|-HermesHome) HOME_FLAG="$2" ;;
                 --product|-Product) PRODUCT="$2" ;;
                 --stage|-Stage) STAGE="$2" ;;
             esac
@@ -121,6 +118,18 @@ case "$PRODUCT" in
     hermes|liaq) ;;
     *) printf -- '--product must be hermes or liaq, not %s\n' "$PRODUCT" >&2; exit 2 ;;
 esac
+
+# liaq reads LIAQ_HOME and never HERMES_HOME (liaq_cli/main.py), so an existing
+# Hermes install's HERMES_HOME must not decide where liaq is set up.
+if [ "$PRODUCT" = liaq ]; then
+    LIAQ_RUNTIME_HOME="${LIAQ_HOME:-$HOME/.liaq}"
+    LIAQ_PREVIOUS_HOME="${HERMES_HOME:-}"
+    HERMES_HOME="${HOME_FLAG:-$LIAQ_RUNTIME_HOME}"
+    PRODUCT_TITLE="Liaq"
+else
+    HERMES_HOME="${HOME_FLAG:-${HERMES_HOME:-$HOME/.hermes}}"
+    PRODUCT_TITLE="Hermes"
+fi
 
 INSTALL_DIR="${INSTALL_DIR:-$HERMES_HOME/${PRODUCT}-agent}"
 export HERMES_HOME
@@ -574,7 +583,7 @@ products_record() {
 stage_record() {
     case "$1" in
         prerequisites) echo "System prerequisites|runtime|false" ;;
-        repository)    echo "Download ${PRODUCT^} Agent|runtime|false" ;;
+        repository)    echo "Download ${PRODUCT_TITLE} Agent|runtime|false" ;;
         venv)          echo "Create Python environment|runtime|false" ;;
         python-deps)   echo "Install Python dependencies|runtime|false" ;;
         config)        echo "Prepare config and skills|configuration|false" ;;
@@ -1047,7 +1056,7 @@ stage_repository() {
             || log_warn "could not disable gc.writeCommitGraph in $INSTALL_DIR"
         git -C "$INSTALL_DIR" config fetch.writeCommitGraph false \
             || log_warn "could not disable fetch.writeCommitGraph in $INSTALL_DIR"
-        log_success "${PRODUCT^} Agent cloned"
+        log_success "${PRODUCT_TITLE} Agent cloned"
     fi
     if [ -n "$INSTALL_COMMIT" ] && [ "$pinned" = false ]; then
         # A rerun over an existing checkout pins here (a fresh clone pinned
@@ -1149,7 +1158,7 @@ append_shell_path() {
         return 0
     fi
     mkdir -p "$(dirname "$rc")"
-    printf '\n# ${PRODUCT^} Agent command\n%s\n' "$line" >> "$rc" || fail "cannot update PATH in $rc" filesystem_error
+    printf '\n# ${PRODUCT_TITLE} Agent command\n%s\n' "$line" >> "$rc" || fail "cannot update PATH in $rc" filesystem_error
     log_success "added ~/.local/bin to PATH in $rc"
 }
 
@@ -1209,6 +1218,19 @@ stage_desktop() {
     stage_products
 }
 
+# Earlier liaq installs could land in a Hermes home. Nothing there is moved or
+# deleted; say what liaq will not read so the user can copy it themselves.
+liaq_home_notices() {
+    local old
+    if [ "$HERMES_HOME" != "$LIAQ_RUNTIME_HOME" ]; then
+        log_warn "liaq reads its settings from $LIAQ_RUNTIME_HOME, not $HERMES_HOME; set LIAQ_HOME=$HERMES_HOME to use this directory"
+    fi
+    for old in "$HOME/.hermes" "${LIAQ_PREVIOUS_HOME:-}"; do
+        [ -n "$old" ] && [ "$old" != "$HERMES_HOME" ] && [ -d "$old/liaq-agent" ] || continue
+        log_warn "an earlier Liaq checkout is in $old/liaq-agent; it was left untouched, and liaq does not read $old"
+    done
+}
+
 stage_config() {
     mkdir -p "$HERMES_HOME"/cron "$HERMES_HOME"/sessions "$HERMES_HOME"/logs \
         "$HERMES_HOME"/pairing "$HERMES_HOME"/hooks "$HERMES_HOME"/image_cache \
@@ -1221,6 +1243,7 @@ stage_config() {
         cp "$INSTALL_DIR/cli-config.yaml.example" "$HERMES_HOME/config.yaml"
     fi
     log_success "config prepared in $HERMES_HOME"
+    [ "$PRODUCT" != liaq ] || liaq_home_notices
 }
 
 # Interactive stages read the terminal, not stdin: under `curl | bash` stdin
@@ -1296,10 +1319,10 @@ stage_complete() {
     local version_out
     version_out="$("$exe" --version 2>&1)" || fail "${PRODUCT} --version failed; installation incomplete" products_build_failed
     case "$version_out" in
-        *"${PRODUCT^} Runtime"*) : ;;  # expected product identity
+        *"${PRODUCT_TITLE} Runtime"*) : ;;  # expected product identity
         *"Hermes Agent"*) fail "${PRODUCT} --version reports Hermes Agent identity; wrong entry point" products_build_failed ;;
     esac
-    log_success "${PRODUCT^} Agent install complete. Run: ${PRODUCT}"
+    log_success "${PRODUCT_TITLE} Agent install complete. Run: ${PRODUCT}"
 }
 
 print_path_reload_hint() {

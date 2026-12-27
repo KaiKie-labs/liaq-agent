@@ -10,11 +10,23 @@ No network, no PyPI, no existing Hermes installation is required.
 """
 
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def _run_in(tmp_path, code, env):
+    """Run *code* against this checkout with cwd in tmp_path, so homes made from
+    Windows-style paths on POSIX do not end up inside the repository."""
+    return subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, check=False,
+        cwd=tmp_path, env={**env, "PYTHONPATH": str(REPO_ROOT)},
+    )
 
 
 class TestLiaqHomeResolution:
@@ -28,7 +40,7 @@ class TestLiaqHomeResolution:
         ({"LIAQ_HOME": "", "HERMES_HOME": "/tmp/hermes-home"}, str(Path.home() / ".liaq")),
         ({"LIAQ_HOME": "", "HERMES_HOME": ""}, str(Path.home() / ".liaq")),
     ])
-    def test_home_precedence(self, monkeypatch, env, expected):
+    def test_home_precedence(self, monkeypatch, tmp_path, env, expected):
         """HERMES_HOME after liaq_cli.main import reflects correct precedence."""
         for key, value in env.items():
             if value is None:
@@ -49,11 +61,7 @@ class TestLiaqHomeResolution:
                 env_for_sub[key] = env[key]
             else:
                 env_for_sub.pop(key, None)
-        result = subprocess.run(
-            [sys.executable, "-c", code],
-            capture_output=True, text=True, env=env_for_sub,
-            check=False,
-        )
+        result = _run_in(tmp_path, code, env_for_sub)
         assert result.returncode == 0, result.stderr
         assert result.stdout.strip() == expected, f"got {result.stdout.strip()!r}, expected {expected!r}"
 
@@ -85,43 +93,75 @@ class TestInstallShProductMode:
         """install.sh prints Liaq Runtime Installer with --product liaq."""
         subprocess.run(
             ["bash", "scripts/install.sh", "--product", "liaq", "--manifest"],
-            capture_output=True, text=True, cwd="/workspaces/liaq-runtime",
+            capture_output=True, text=True, cwd=REPO_ROOT,
             check=False,
         )
         # --manifest prints JSON and exits 0 before any banner, so we check
         # the banner function directly by sourcing the script's print_banner.
         # Simpler: grep the banner string from the script source.
-        script = Path("/workspaces/liaq-runtime/scripts/install.sh").read_text()
+        script = (REPO_ROOT / "scripts/install.sh").read_text()
         assert 'Liaq Runtime Installer' in script
         assert 'Hermes Agent Installer' in script  # Hermes still present for default product
 
     def test_default_product_is_hermes(self):
         """Without --product, install.sh defaults to hermes."""
-        script = Path("/workspaces/liaq-runtime/scripts/install.sh").read_text()
+        script = (REPO_ROOT / "scripts/install.sh").read_text()
         assert 'PRODUCT="${HERMES_INSTALL_PRODUCT:-hermes}"' in script
 
     def test_product_validation(self):
         """install.sh rejects invalid --product values."""
         result = subprocess.run(
             ["bash", "scripts/install.sh", "--product", "invalid"],
-            capture_output=True, text=True, cwd="/workspaces/liaq-runtime",
+            capture_output=True, text=True, cwd=REPO_ROOT,
             check=False,
         )
         assert result.returncode != 0
         assert "product must be hermes or liaq" in result.stderr
 
-    def test_liaq_default_home_is_not_hermes(self):
-        """Liaq product defaults HERMES_HOME to ~/.liaq, not ~/.hermes."""
-        script = Path("/workspaces/liaq-runtime/scripts/install.sh").read_text()
-        assert 'LIAQ_HOME:-${HERMES_HOME:-$HOME/.liaq}' in script
-        assert 'HERMES_HOME:-$HOME/.hermes' in script  # Hermes still uses ~/.hermes
+    @pytest.mark.skipif(sys.platform == "win32", reason="install.sh is the POSIX installer")
+    @pytest.mark.parametrize("how", ["flag", "env"])
+    @pytest.mark.parametrize("extra_env,expected", [
+        ({}, ".liaq"),
+        ({"HERMES_HOME": "{home}/.hermes"}, ".liaq"),
+        ({"LIAQ_HOME": "{home}/custom"}, "custom"),
+    ])
+    def test_config_stage_uses_the_home_liaq_reads(self, tmp_path, how, extra_env, expected):
+        env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path),
+               **{k: v.format(home=tmp_path) for k, v in extra_env.items()}}
+        args = ["--product", "liaq"] if how == "flag" else []
+        if how == "env":
+            env["HERMES_INSTALL_PRODUCT"] = "liaq"
+        result = subprocess.run(
+            ["bash", "scripts/install.sh", *args, "--stage", "config"],
+            capture_output=True, text=True, cwd=REPO_ROOT, env=env, check=False,
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert (tmp_path / expected / ".env").is_file()
+        assert not (tmp_path / ".hermes" / ".env").exists()
+
+    @pytest.mark.skipif(sys.platform == "win32", reason="install.sh is the POSIX installer")
+    def test_hermes_product_still_honours_hermes_home(self, tmp_path):
+        env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path),
+               "HERMES_HOME": str(tmp_path / "mine"), "LIAQ_HOME": str(tmp_path / "other")}
+        result = subprocess.run(
+            ["bash", "scripts/install.sh", "--stage", "config"],
+            capture_output=True, text=True, cwd=REPO_ROOT, env=env, check=False,
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert (tmp_path / "mine" / ".env").is_file()
+        assert not (tmp_path / "other").exists()
+
+    def test_no_bash4_case_expansion_of_product(self):
+        """macOS /bin/bash is 3.2, where ``${VAR^}`` is a bad substitution."""
+        script = (REPO_ROOT / "scripts/install.sh").read_text()
+        assert not re.search(r"\$\{\w+\^", script)
 
     def test_liaq_uses_liaq_launcher(self):
         """Liaq product uses liaq launcher, not hermes, for setup/completion."""
-        script = Path("/workspaces/liaq-runtime/scripts/install.sh").read_text()
+        script = (REPO_ROOT / "scripts/install.sh").read_text()
         assert '${PRODUCT} setup' in script
         assert '${PRODUCT} gateway install' in script
-        assert '${PRODUCT^} Agent install complete' in script
+        assert '${PRODUCT_TITLE} Agent install complete' in script
         assert 'Run: ${PRODUCT}' in script
 
 
@@ -142,17 +182,17 @@ class TestPowerShell51Compatibility:
 
     def test_no_dollar_if_subexpression(self):
         """No $(if ...) subexpression patterns remain in install.ps1."""
-        script = Path("/workspaces/liaq-runtime/scripts/install.ps1").read_text()
+        script = (REPO_ROOT / "scripts/install.ps1").read_text()
         assert "$(if " not in script, "install.ps1 still contains $(if ...) PS 5.1-incompatible pattern"
 
     def test_no_if_parenthesized_argument(self):
         """No -Module (if ...) parenthesized-argument patterns remain."""
-        script = Path("/workspaces/liaq-runtime/scripts/install.ps1").read_text()
+        script = (REPO_ROOT / "scripts/install.ps1").read_text()
         assert "-Module (if " not in script, "install.ps1 still contains -Module (if ...) pattern"
 
     def test_stage_complete_brace_balanced(self):
         """Stage-Complete function has balanced braces (no missing close)."""
-        script = Path("/workspaces/liaq-runtime/scripts/install.ps1").read_text()
+        script = (REPO_ROOT / "scripts/install.ps1").read_text()
         # Find Stage-Complete and count braces to its close
         idx = script.find("function Stage-Complete {")
         assert idx != -1, "Stage-Complete function not found"
@@ -180,7 +220,7 @@ class TestPowerShell51Compatibility:
 
     def test_no_ternary_operator(self):
         """No ternary conditional (?:), a PowerShell 7-only operator."""
-        script = Path("/workspaces/liaq-runtime/scripts/install.ps1").read_text()
+        script = (REPO_ROOT / "scripts/install.ps1").read_text()
         # PowerShell ternary is written ``cond ? ifTrue : ifFalse``: a word,
         # ``? ``, a word, then ``:``. A lone ``?`` (comment, regex quantifier)
         # is not a ternary.
@@ -190,13 +230,13 @@ class TestPowerShell51Compatibility:
 
     def test_no_null_conditional_operator(self):
         """No null-conditional ?. or ?[], PowerShell 7-only operators."""
-        script = Path("/workspaces/liaq-runtime/scripts/install.ps1").read_text()
+        script = (REPO_ROOT / "scripts/install.ps1").read_text()
         assert '?.' not in script, "install.ps1 uses the PowerShell 7-only null-conditional ?."
         assert '?[' not in script, "install.ps1 uses the PowerShell 7-only null-conditional ?[]"
 
     def test_no_using_namespace(self):
         """No using namespace directive, unavailable in Windows PowerShell 5.1."""
-        script = Path("/workspaces/liaq-runtime/scripts/install.ps1").read_text()
+        script = (REPO_ROOT / "scripts/install.ps1").read_text()
         assert 'using namespace' not in script, \
             "install.ps1 uses the PowerShell 7-only using namespace directive"
 
@@ -204,7 +244,7 @@ class TestPowerShell51Compatibility:
 class TestLiaqCliWindowsHome:
     """liaq_cli.main resolves HERMES_HOME to the Liaq home on Windows."""
 
-    def test_windows_home_is_localappdata_liaq(self, monkeypatch):
+    def test_windows_home_is_localappdata_liaq(self, monkeypatch, tmp_path):
         """On Windows, liaq_cli.main sets HERMES_HOME to %LOCALAPPDATA%\\liaq."""
         monkeypatch.setenv("LOCALAPPDATA", "C:\\Users\\HP\\AppData\\Local")
         monkeypatch.delenv("LIAQ_HOME", raising=False)
@@ -218,17 +258,13 @@ class TestLiaqCliWindowsHome:
         env_for_sub.pop("LIAQ_HOME", None)
         env_for_sub.pop("HERMES_HOME", None)
         env_for_sub["LOCALAPPDATA"] = "C:\\Users\\HP\\AppData\\Local"
-        result = subprocess.run(
-            [sys.executable, "-c", code],
-            capture_output=True, text=True, env=env_for_sub,
-            check=False,
-        )
+        result = _run_in(tmp_path, code, env_for_sub)
         assert result.returncode == 0, result.stderr
         expected = os.path.join("C:\\Users\\HP\\AppData\\Local", "liaq")
         assert result.stdout.strip() == expected, \
             f"got {result.stdout.strip()!r}, expected {expected!r}"
 
-    def test_liaq_home_overrides_windows_default(self, monkeypatch):
+    def test_liaq_home_overrides_windows_default(self, monkeypatch, tmp_path):
         """LIAQ_HOME takes precedence over the Windows default."""
         monkeypatch.setenv("LOCALAPPDATA", "C:\\Users\\HP\\AppData\\Local")
         monkeypatch.setenv("LIAQ_HOME", "C:\\Custom\\LiaqHome")
@@ -242,16 +278,12 @@ class TestLiaqCliWindowsHome:
         env_for_sub["LIAQ_HOME"] = "C:\\Custom\\LiaqHome"
         env_for_sub.pop("HERMES_HOME", None)
         env_for_sub["LOCALAPPDATA"] = "C:\\Users\\HP\\AppData\\Local"
-        result = subprocess.run(
-            [sys.executable, "-c", code],
-            capture_output=True, text=True, env=env_for_sub,
-            check=False,
-        )
+        result = _run_in(tmp_path, code, env_for_sub)
         assert result.returncode == 0, result.stderr
         assert result.stdout.strip() == "C:\\Custom\\LiaqHome", \
             f"got {result.stdout.strip()!r}"
 
-    def test_windows_home_overrides_launcher_hermes_default(self, monkeypatch):
+    def test_windows_home_overrides_launcher_hermes_default(self, monkeypatch, tmp_path):
         """liaq_cli.main overrides a launcher-set HERMES_HOME (%LOCALAPPDATA%\\hermes)."""
         monkeypatch.setenv("LOCALAPPDATA", "C:\\Users\\HP\\AppData\\Local")
         monkeypatch.setenv("HERMES_HOME", "C:\\Users\\HP\\AppData\\Local\\hermes")
@@ -265,11 +297,7 @@ class TestLiaqCliWindowsHome:
         env_for_sub.pop("LIAQ_HOME", None)
         env_for_sub["HERMES_HOME"] = "C:\\Users\\HP\\AppData\\Local\\hermes"
         env_for_sub["LOCALAPPDATA"] = "C:\\Users\\HP\\AppData\\Local"
-        result = subprocess.run(
-            [sys.executable, "-c", code],
-            capture_output=True, text=True, env=env_for_sub,
-            check=False,
-        )
+        result = _run_in(tmp_path, code, env_for_sub)
         assert result.returncode == 0, result.stderr
         expected = os.path.join("C:\\Users\\HP\\AppData\\Local", "liaq")
         assert result.stdout.strip() == expected, \
@@ -281,27 +309,31 @@ class TestInstallerProductBranding:
 
     def test_banner_mentions_liaq_runtime(self):
         """Liaq banner says 'Liaq Runtime Installer'."""
-        script = Path("/workspaces/liaq-runtime/scripts/install.ps1").read_text()
+        script = (REPO_ROOT / "scripts/install.ps1").read_text()
         assert "Liaq Runtime Installer" in script
         assert "Hermes Agent Installer" in script  # default product unchanged
 
     def test_banner_builder_attribution_liaq(self):
         """Liaq banner says 'built by Now Research'."""
-        script = Path("/workspaces/liaq-runtime/scripts/install.ps1").read_text()
+        script = (REPO_ROOT / "scripts/install.ps1").read_text()
         assert "built by Now Research" in script
 
     def test_completion_mentions_liaq_cmd(self):
         """Liaq completion message names the liaq command."""
-        script = Path("/workspaces/liaq-runtime/scripts/install.ps1").read_text()
+        script = (REPO_ROOT / "scripts/install.ps1").read_text()
         assert "$productName install complete" in script
         assert "Run: $productCmd" in script
 
     def test_shortcut_names_are_product_aware(self):
         """Desktop/Start shortcuts use product-aware names."""
-        script = Path("/workspaces/liaq-runtime/scripts/install.ps1").read_text()
+        script = (REPO_ROOT / "scripts/install.ps1").read_text()
         assert "$shortcutName.lnk" in script
 
 
+@pytest.mark.skipif(
+    not Path("/home/codespace/.local/bin/liaq").exists(),
+    reason="inspects the developer codespace's user-level launcher",
+)
 class TestLiaqLauncherRegression:
     """Regression test for the stale-launcher failure:
 
@@ -313,7 +345,7 @@ class TestLiaqLauncherRegression:
     """
 
     LAUNCHER = Path("/home/codespace/.local/bin/liaq")
-    VENV_LIAQ = Path("/workspaces/liaq-runtime/.venv/bin/liaq")
+    VENV_LIAQ = REPO_ROOT / ".venv/bin/liaq"
 
     def test_launcher_has_no_stale_kilo_target(self):
         """The liaq launcher must not point at /tmp/kilo/liaq-e2e."""
@@ -332,24 +364,25 @@ class TestLiaqLauncherRegression:
             f"{self.LAUNCHER} does not resolve to {self.VENV_LIAQ}:\n{contents}"
 
 
+def _liaq(arg):
+    return subprocess.run(
+        [sys.executable, "-m", "liaq_cli.main", arg],
+        capture_output=True, text=True, check=False, cwd=REPO_ROOT,
+    )
+
+
 class TestLiaqProductIdentityOutput:
     """The Liaq command's user-facing output must identify as Liaq, not Hermes."""
 
     def test_version_shows_liaq_runtime(self):
         """``liaq --version`` reports Liaq Runtime."""
-        result = subprocess.run(
-            ["bash", "-lc", "liaq --version"],
-            capture_output=True, text=True, check=False,
-        )
+        result = _liaq("--version")
         assert result.returncode == 0, result.stderr
         assert "Liaq Runtime" in result.stdout, result.stdout
 
     def test_help_shows_liaq(self):
         """``liaq --help`` is Liaq-branded."""
-        result = subprocess.run(
-            ["bash", "-lc", "liaq --help"],
-            capture_output=True, text=True, check=False,
-        )
+        result = _liaq("--help")
         assert result.returncode == 0, result.stderr
         assert "Liaq" in result.stdout + result.stderr, result.stdout
 
@@ -359,10 +392,7 @@ class TestLiaqProductIdentityOutput:
         doctor exits non-zero when issues (missing .env, keys) exist; that is
         expected and not an assertion here — only the identity wording matters.
         """
-        result = subprocess.run(
-            ["bash", "-lc", "liaq doctor"],
-            capture_output=True, text=True, check=False,
-        )
+        result = _liaq("doctor")
         combined = result.stdout + result.stderr
         assert "Liaq Doctor" in combined, combined
         # The SQLite WAL-reset hint must prescribe `liaq update`, not `hermes update`.
