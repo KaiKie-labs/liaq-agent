@@ -26,14 +26,29 @@ os.environ["_LIAQ_COMMAND"] = "1"
 # pre-existing HERMES_HOME (from a Hermes install) never silently redirects
 # Liaq into a Hermes configuration directory. The two products stay isolated.
 liaq_home = os.environ.get("LIAQ_HOME", "").strip()
-if liaq_home:
+if not liaq_home:
+    if "LOCALAPPDATA" in os.environ:
+        # Windows: match the installer's %LOCALAPPDATA%\liaq default home.
+        local_appdata = os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))
+        liaq_home = os.path.join(local_appdata, "liaq")
+    else:
+        liaq_home = str(Path.home() / ".liaq")
+
+
+def _path_key(path: str) -> str:
+    return os.path.normcase(os.path.abspath(os.path.expanduser(path)))
+
+
+# The one inherited HERMES_HOME that is Liaq's own: a named profile under the
+# Liaq home. A session running in a profile hands it to the liaq commands it
+# spawns; resetting it to the root would move them to another profile's data.
+inherited = os.environ.get("HERMES_HOME", "").strip()
+if not (inherited and os.path.dirname(_path_key(inherited)) == _path_key(os.path.join(liaq_home, "profiles"))):
     os.environ["HERMES_HOME"] = liaq_home
-elif "LOCALAPPDATA" in os.environ:
-    # Windows: match the installer's %LOCALAPPDATA%\liaq default home.
-    local_appdata = os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))
-    os.environ["HERMES_HOME"] = os.path.join(local_appdata, "liaq")
-else:
-    os.environ["HERMES_HOME"] = str(Path.home() / ".liaq")
+
+# Importing the shared implementation applies -p/--profile and the saved active
+# profile to HERMES_HOME, so it has to come before any subcommand handled here.
+from hermes_cli.main import main
 
 # Handle liaq-specific subcommands before delegating
 if len(sys.argv) > 1 and sys.argv[1] == "doctor":
@@ -45,9 +60,6 @@ if len(sys.argv) > 1 and sys.argv[1] == "doctor":
     parser.add_argument("--live", action="store_true", help="Run live network probes")
     args = parser.parse_args(sys.argv[2:])
     sys.exit(run_doctor(args))
-
-# Now import and run the shared implementation
-from hermes_cli.main import main
 
 if __name__ == "__main__":
     main()
