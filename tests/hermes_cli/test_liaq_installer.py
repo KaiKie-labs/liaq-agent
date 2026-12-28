@@ -170,7 +170,7 @@ class TestPowerShell51Compatibility:
 
     The following patterns are NOT valid PowerShell 5.1 expressions and were
     removed from the installer:
-      - $(if (...) {...} else {...})  -- 'if' inside $(...) is parsed as a command name
+      - a bare ``if`` as a param() default (it must be wrapped in ``$(...)``)
       - -Module (if (...) {...} else {...})  -- same, as a parenthesized argument
     A missing closing brace in Stage-Complete also caused a parser error.
 
@@ -180,10 +180,11 @@ class TestPowerShell51Compatibility:
       - ``using namespace`` (not available in Windows PowerShell 5.1)
     """
 
-    def test_no_dollar_if_subexpression(self):
-        """No $(if ...) subexpression patterns remain in install.ps1."""
+    def test_parameter_defaults_wrap_if_in_a_subexpression(self):
+        """``[string]$X = if (...)`` in param() is a parse error; ``$(if ...)`` is valid."""
         script = (REPO_ROOT / "scripts/install.ps1").read_text()
-        assert "$(if " not in script, "install.ps1 still contains $(if ...) PS 5.1-incompatible pattern"
+        params = script[script.index("\nparam("):script.index('$ErrorActionPreference = "Stop"')]
+        assert not re.search(r"=\s*if\s*\(", params)
 
     def test_no_if_parenthesized_argument(self):
         """No -Module (if ...) parenthesized-argument patterns remain."""

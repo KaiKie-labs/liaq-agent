@@ -33,13 +33,13 @@
 param(
     [string]$Branch = "main",
     [string]$Commit = "",
-    [string]$Channel = if ($env:HERMES_INSTALL_CHANNEL) { $env:HERMES_INSTALL_CHANNEL } else { "" },
+    [string]$Channel = $(if ($env:HERMES_INSTALL_CHANNEL) { $env:HERMES_INSTALL_CHANNEL } else { "" }),
     # The product to install: hermes (the default, preserving the upstream Hermes
     # experience) or liaq (Liaq Runtime). Controls branding, the default data
     # directory, the launcher name, and help text. Also $env:HERMES_INSTALL_PRODUCT.
-    [string]$Product = if ($env:HERMES_INSTALL_PRODUCT) { $env:HERMES_INSTALL_PRODUCT } else { "hermes" },
-    [string]$HermesHome = if ($env:HERMES_HOME) { $env:HERMES_HOME } else { "$env:LOCALAPPDATA\hermes" },
-    [string]$InstallDir = if ($env:HERMES_HOME) { "$env:HERMES_HOME\hermes-agent" } else { "$env:LOCALAPPDATA\hermes\hermes-agent" },
+    [string]$Product = $(if ($env:HERMES_INSTALL_PRODUCT) { $env:HERMES_INSTALL_PRODUCT } else { "hermes" }),
+    [string]$HermesHome = $(if ($env:HERMES_HOME) { $env:HERMES_HOME } else { "$env:LOCALAPPDATA\hermes" }),
+    [string]$InstallDir = $(if ($env:HERMES_HOME) { "$env:HERMES_HOME\hermes-agent" } else { "$env:LOCALAPPDATA\hermes\hermes-agent" }),
     [switch]$Manifest,
     [string]$Stage,
     [switch]$ProtocolVersion,
