@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { lockImporters } from '../../../scripts/build/pnpm-lock.mjs'
 import { isMain } from './utils.mjs'
-import { publishPackagingInputs } from './prepared-packaging.mjs'
+import { publishPackagingInputs, readPackagingInputs, treeDigest } from './prepared-packaging.mjs'
 import { ensureWindowsBundleTools } from './windows-bundle-tools.mjs'
 import { prepareDmgbuild } from './prepare-dmgbuild.mjs'
 import { prepareElectronRuntime } from '../../../scripts/build/electron-runtime.mjs'
@@ -48,11 +48,85 @@ function installedElectronDist(source) {
   return path.join(pinnedPackageRoot(source, 'electron'), 'dist')
 }
 
+/** @param {string[]} formats @returns {boolean} */
+export function isUnpackedOnly(formats) {
+  return formats.length > 0 && formats.every(format => format === 'dir')
+}
+
+/** @param {NodeJS.ProcessEnv} [env] @returns {boolean} */
+function windowsSigningRequested(env = process.env) {
+  // Unified signing gate: Azure Trusted Signing requires all three vars
+  // (endpoint, account, profile) — anything less means signing cannot
+  // complete, so don't acquire Windows Kits tools. Direct signtool
+  // (CSC_LINK/WIN_CSC_LINK) is the alternative signing path.
+  // This matches batch-sign-binaries.mjs#azureSigningConfigured and
+  // electron-builder.config.cjs#windowsSigning so all three gates agree.
+  return Boolean(
+    env.AZURE_SIGN_ENDPOINT && env.AZURE_SIGN_ACCOUNT && env.AZURE_SIGN_PROFILE
+  ) || (
+    env.CSC_IDENTITY_AUTO_DISCOVERY !== 'false' &&
+    Boolean(env.WIN_CSC_LINK || env.CSC_LINK)
+  )
+}
+
+/** @param {string[]} formats @param {NodeJS.Platform} [platform] @param {NodeJS.ProcessEnv} [env] @returns {boolean} */
+export function requiresWindowsSigningTools(formats, platform = process.platform, env = process.env) {
+  // Any packaged Windows format (msix, zip, nsis-installer) may need the
+  // Windows signing toolchain (makeappx/signtool/dlib/.NET) for signing.
+  // NSIS uses makensis (fetched by electron-builder itself) and sevenZip
+  // (already acquired for any non-dir format); neither needs signtool or
+  // the ATS runtime. Unpacked dir builds never need it.
+  const packaged = formats.some(format => format !== 'dir' && format !== 'nsis')
+  return platform === 'win32' && (packaged || windowsSigningRequested(env))
+}
+
 /** @param {string} from @param {string} to @returns {string} */
 function copyTool(from, to) {
   fs.rmSync(to, { recursive: true, force: true })
   fs.cpSync(from, to, { recursive: true, verbatimSymlinks: true })
   return to
+}
+
+/** @param {string} from @param {string} to @returns {{ path: string, digest: string | null }} */
+export function syncDirectoryTool(from, to) {
+  try {
+    if (fs.lstatSync(to).isDirectory()) {
+      const versionFile = path.join(from, 'version')
+      const targetVersion = path.join(to, 'version')
+      if (!fs.existsSync(versionFile) || fs.readFileSync(versionFile, 'utf8') === fs.readFileSync(targetVersion, 'utf8')) {
+        const digest = treeDigest(to)
+        if (treeDigest(from) === digest) return { path: to, digest }
+      }
+    }
+  } catch {
+    return { path: copyTool(from, to), digest: null }
+  }
+  return { path: copyTool(from, to), digest: null }
+}
+
+/**
+ * Read electron-builder.env from the desktop dir and overlay it onto env with
+ * dotenv expansion. Missing file returns env unchanged.
+ * @param {string} source @param {NodeJS.ProcessEnv} [env] @param {string} [envDir] @returns {NodeJS.ProcessEnv}
+ */
+export function resolveBuilderEnv(source, env = process.env, envDir = path.join(source, 'apps/desktop')) {
+  const envFile = path.join(envDir, 'electron-builder.env')
+  let data
+  try {
+    data = fs.readFileSync(envFile, 'utf8')
+  } catch (error) {
+    if (/** @type {NodeJS.ErrnoException} */ (error).code === 'ENOENT') return env
+    throw error
+  }
+  const require = createRequire(path.join(pinnedPackageRoot(source, 'app-builder-lib'), 'package.json'))
+  const parsed = require('dotenv').parse(data)
+  /** @type {NodeJS.ProcessEnv} */
+  const effective = { ...env }
+  for (const [key, value] of Object.entries(parsed)) {
+    if (!Object.prototype.hasOwnProperty.call(effective, key)) effective[key] = value
+  }
+  require('dotenv-expand').expand({ parsed, processEnv: effective })
+  return effective
 }
 
 /**
@@ -70,23 +144,51 @@ export function markIconsToolsetCommonJS(out) {
 /**
  * Acquire bytes without signing credentials. Builder modules are loaded only
  * after the explicit cache root has been selected, before their lazy state runs.
- * @param {{ source: string, out: string, cache: string, target?: string, formats?: string[], dmgbuild?: string }} options
+ * @param {{ source: string, out: string, cache: string, target?: string, formats?: string[], dmgbuild?: string, reuse?: boolean }} options
  * @returns {Promise<string>}
  */
-async function preparePackagingTools({ source, out, cache, target = `${process.platform}-${process.arch}`, formats, dmgbuild }) {
+async function preparePackagingTools({ source, out, cache, target = `${process.platform}-${process.arch}`, formats, dmgbuild, reuse = false }) {
   source = fs.realpathSync(source)
   out = path.resolve(out)
   cache = path.resolve(cache)
   fs.mkdirSync(out, { recursive: true })
-  fs.rmSync(path.join(out, 'prepared.json'), { force: true })
   packagingTargetArch(target)
+  const manifest = path.join(out, 'prepared.json')
+  // Default the package format BEFORE signing-tool selection so that
+  // requiresWindowsSigningTools and isUnpackedOnly always see a defined array.
+  formats ??= process.platform === 'win32' ? ['msix'] : process.platform === 'darwin' ? ['dmg', 'zip'] : ['AppImage']
+  let needWindowsTools = false
+  try {
+    // Resolve builder env vars consistently for all win32 builds before
+    // selecting Windows preparation tools. Azure and direct-certificate
+    // signing configuration may come from electron-builder.env.
+    const signingEnv = process.platform === 'win32'
+      ? resolveBuilderEnv(source)
+      : process.env
+    needWindowsTools = requiresWindowsSigningTools(formats, process.platform, signingEnv)
+  } catch (error) {
+    fs.rmSync(manifest, { force: true })
+    throw error
+  }
+  if (reuse && target === `${process.platform}-${process.arch}` && isUnpackedOnly(formats) && !process.env.CUSTOM_DMGBUILD_PATH) {
+    try {
+      const prepared = readPackagingInputs(manifest, source, target)
+      if (isUnpackedOnly(prepared.formats)
+          && Boolean(prepared.windows) === needWindowsTools
+          && fs.lstatSync(prepared.electron).isDirectory()) {
+        return fs.realpathSync(manifest)
+      }
+    } catch {
+      // Stale, missing, or damaged receipts fall through to fresh preparation below.
+    }
+  }
+  fs.rmSync(manifest, { force: true })
   const builderRoot = pinnedPackageRoot(source, 'app-builder-lib')
   pinnedPackageRoot(source, 'electron-builder')
   const require = createRequire(path.join(source, 'apps/desktop/package.json'))
   const config = require(path.join(source, 'apps/desktop/electron-builder.config.cjs'))
-  formats ??= process.platform === 'win32' ? ['msix'] : process.platform === 'darwin' ? ['dmg', 'zip'] : ['AppImage']
   if (process.env.CUSTOM_DMGBUILD_PATH) throw new Error('Preparation must select the pinned dmgbuild supplier, not CUSTOM_DMGBUILD_PATH')
-  const supported = process.platform === 'win32' ? ['dir', 'msix', 'zip'] : process.platform === 'darwin' ? ['dir', 'dmg', 'zip'] : ['dir', 'AppImage', 'deb', 'rpm', 'zip']
+  const supported = process.platform === 'win32' ? ['dir', 'msix', 'nsis', 'zip'] : process.platform === 'darwin' ? ['dir', 'dmg', 'zip'] : ['dir', 'AppImage', 'deb', 'rpm', 'zip']
   if (formats.some(format => !supported.includes(format))) throw new Error(`Unsupported prepared package formats: ${formats.join(', ')}`)
   const dmg = formats.includes('dmg') ? prepareDmgbuild({ source, out, cache, binary: dmgbuild }) : null
   const previousCache = process.env.ELECTRON_BUILDER_CACHE
@@ -97,7 +199,7 @@ async function preparePackagingTools({ source, out, cache, target = `${process.p
     // stale redirect that a fresh request passes. Its cache keeps what already arrived, so a retry
     // fetches only what failed, here instead of failing the whole build (or install, or update).
     return await retryTransient(
-      () => acquirePackagingTools({ source, out, cache, target, formats, builderRoot, config, dmgbuild: dmg }),
+      () => acquirePackagingTools({ source, out, cache, target, formats, builderRoot, config, dmgbuild: dmg, needWindowsTools }),
       { label: 'Acquiring packaging tools' })
   } finally {
     if (previousCache === undefined) delete process.env.ELECTRON_BUILDER_CACHE
@@ -106,29 +208,72 @@ async function preparePackagingTools({ source, out, cache, target = `${process.p
 }
 
 /**
- * @param {{ source: string, out: string, cache: string, target: string, formats: string[], builderRoot: string, config: import('app-builder-lib').Configuration, dmgbuild: string | null }} options
+ * The staged NSIS toolset must present the tree electron-builder's legacy
+ * bundle path expects: Bin/makensis.exe, elevate.exe, Stubs, Include and
+ * Plugins, and no makensis.cmd. A staged makensis.cmd would route the build
+ * through the batch launcher, whose arguments cross-spawn 7.1.2 double-quotes
+ * (the `-XOutFile ""...""` "unterminated string" failure, electron-builder
+ * #10689); running Bin/makensis.exe directly with NSISDIR set avoids it.
+ * @param {string} dir staged toolset directory
+ */
+export function assertPreparedNsisToolset(dir) {
+  for (const relative of ['Bin/makensis.exe', 'elevate.exe', 'Stubs', 'Include', 'Plugins']) {
+    const entry = path.join(dir, relative)
+    if (!fs.existsSync(entry)) throw new Error(`Prepared NSIS toolset is missing ${relative}: ${entry}`)
+  }
+  const launcher = path.join(dir, 'makensis.cmd')
+  if (fs.existsSync(launcher)) throw new Error(`Prepared NSIS toolset must not contain makensis.cmd: ${launcher}`)
+}
+
+/**
+ * Stage electron-builder's checksummed NSIS bundle as a prepared toolset: the
+ * `windows` tree (Bin/makensis.exe, Stubs, Include, Plugins, ...) with
+ * elevate.exe copied to its root. The bundle root's makensis.cmd launcher is
+ * deliberately not staged, so the builder resolves Bin/makensis.exe directly.
+ * @param {string} bundleDir extracted nsis-bundle root (contains windows/ and elevate.exe)
+ * @param {string} out packaged tools output root
+ * @returns {string} staged toolset directory
+ */
+export function stageNsisToolset(bundleDir, out) {
+  const windowsDir = path.join(bundleDir, 'windows')
+  const elevate = path.join(bundleDir, 'elevate.exe')
+  if (!fs.existsSync(windowsDir)) throw new Error(`NSIS bundle is missing its windows tree: ${windowsDir}`)
+  if (!fs.existsSync(elevate)) throw new Error(`NSIS bundle is missing elevate.exe: ${elevate}`)
+  const staged = copyTool(windowsDir, path.join(out, 'nsis'))
+  fs.copyFileSync(elevate, path.join(staged, 'elevate.exe'))
+  assertPreparedNsisToolset(staged)
+  return staged
+}
+
+/**
+ * @param {{ source: string, out: string, cache: string, target: string, formats: string[], builderRoot: string, config: import('app-builder-lib').Configuration, dmgbuild: string | null, needWindowsTools: boolean }} options
  * @returns {Promise<string>}
  */
-async function acquirePackagingTools({ source, out, cache, target, formats, builderRoot, config, dmgbuild }) {
+async function acquirePackagingTools({ source, out, cache, target, formats, builderRoot, config, dmgbuild, needWindowsTools }) {
   /** @param {string} relative */
   const load = (relative) => import(pathToFileURL(path.join(builderRoot, 'dist', relative)).href)
-  const [electronGet, sevenZip, icons] = await Promise.all([
-    load('util/electronGet.js'), load('toolsets/7zip.js'), load('toolsets/icons.js'),
-  ])
   const resourcesDir = path.join(source, 'apps/desktop', config.directories?.buildResources || 'build')
-  // An unpacked (dir) build neither archives nor converts icons (the committed .icns/.ico pass
-  // through), and on the host arch it can use the lock-verified runtime install.js already unpacked.
-  // Fetching those GitHub release assets anyway failed `--dir` whenever one of them 504'd.
-  const unpackedOnly = formats.every(format => format === 'dir')
+  // An unpacked (dir) build neither archives, converts icons, nor signs/packs MSIX (unless signing env is set),
+  // and on the host arch it reuses the lock-verified runtime install.js already unpacked.
+  const unpackedOnly = isUnpackedOnly(formats)
   const hostRuntime = unpackedOnly && packagingTargetArch(target) === process.arch
   const [archive, archiveTool, iconTools] = await Promise.all([
-    hostRuntime ? null : electronGet.downloadElectronArtifactZip({ version: config.electronVersion, platformName: process.platform,
-      arch: packagingTargetArch(target), artifactName: 'electron', cacheDir: path.join(cache, 'electron') }),
-    unpackedOnly ? null : sevenZip.getPath7za(),
-    unpackedOnly ? null : icons.getIconsToolsetPath(config.toolsets?.icons, resourcesDir),
+    hostRuntime ? null : load('util/electronGet.js').then(electronGet =>
+      electronGet.downloadElectronArtifactZip({ version: config.electronVersion, platformName: process.platform,
+        arch: packagingTargetArch(target), artifactName: 'electron', cacheDir: path.join(cache, 'electron') })),
+    unpackedOnly ? null : load('toolsets/7zip.js').then(sevenZip => sevenZip.getPath7za()),
+    unpackedOnly ? null : load('toolsets/icons.js').then(icons => icons.getIconsToolsetPath(config.toolsets?.icons, resourcesDir)),
   ])
-  const electron = hostRuntime ? copyTool(installedElectronDist(source), path.join(out, 'electron'))
-    : copyTool(/** @type {string} */ (archive), path.join(out, 'electron.zip'))
+  /** @type {Map<string, string>} */
+  const digests = new Map()
+  let electron
+  if (hostRuntime) {
+    const synced = syncDirectoryTool(installedElectronDist(source), path.join(out, 'electron'))
+    electron = synced.path
+    if (synced.digest) digests.set(electron, synced.digest)
+  } else {
+    electron = copyTool(/** @type {string} */ (archive), path.join(out, 'electron.zip'))
+  }
   /** @type {import('./prepared-packaging.mjs').PackagingToolsets} */
   const toolsets = {}
   if (archiveTool) toolsets.sevenZip = copyTool(path.dirname(path.dirname(archiveTool)), path.join(out, 'sevenZip'))
@@ -137,7 +282,7 @@ async function acquirePackagingTools({ source, out, cache, target, formats, buil
     markIconsToolsetCommonJS(out)
   }
   let windows = null
-  if (process.platform === 'win32') {
+  if (needWindowsTools) {
     const builder = await load('toolsets/winCodeSign.js')
     const tools = await ensureWindowsBundleTools({ config, resourcesDir, signing: true, load: async () => builder, prepared: null })
     const kitRoot = copyTool(path.dirname(path.dirname(tools.makeappx)), path.join(out, 'winCodeSign'))
@@ -150,6 +295,18 @@ async function acquirePackagingTools({ source, out, cache, target, formats, buil
     windows = { makeappx: path.join(kit, 'makeappx.exe'), signtool: path.join(kit, 'signtool.exe'),
       dlib: path.join(kit, 'Azure.CodeSigning.Dlib.dll'), dotnetRoot: copyTool(tools.dotnetRoot, path.join(out, 'dotnet')) }
     toolsets.winCodeSign = kitRoot
+  } else if (process.platform === 'win32') {
+    // Unpacked (dir) or non-signing Windows build: no makeappx/signtool/dlib/.NET runtime needed.
+    fs.rmSync(path.join(out, 'winCodeSign'), { recursive: true, force: true })
+    fs.rmSync(path.join(out, 'dotnet'), { recursive: true, force: true })
+  }
+  if (formats.includes('nsis') && process.platform === 'win32') {
+    // Stage electron-builder's own checksummed NSIS bundle as a prepared toolset
+    // (the windows tree + elevate.exe, no makensis.cmd launcher) so packaging runs
+    // Bin/makensis.exe directly instead of the batch launcher that mis-quotes -X.
+    const nsis = await load('toolsets/nsis.js')
+    const entry = await nsis.getMakeNsisPath(config.toolsets?.nsis, resourcesDir)
+    toolsets.nsis = stageNsisToolset(path.dirname(entry.path), out)
   }
   if (formats.includes('AppImage')) {
     const appimage = await load('toolsets/appimage.js')
@@ -161,14 +318,14 @@ async function acquirePackagingTools({ source, out, cache, target, formats, buil
     const fpm = await load('toolsets/fpm.js')
     toolsets.fpm = copyTool(path.dirname(await fpm.getFpmPath(config.toolsets?.fpm, resourcesDir)), path.join(out, 'fpm'))
   }
-  return publishPackagingInputs({ source, out, target, formats, electron, toolsets, windows, dmgbuild })
+  return publishPackagingInputs({ source, out, target, formats, electron, toolsets, windows, dmgbuild, digests })
 }
 
 if (isMain(import.meta.url)) {
   const { values } = parseArgs({ options: {
     source: { type: 'string' }, out: { type: 'string' }, cache: { type: 'string' }, target: { type: 'string' },
-    format: { type: 'string', multiple: true }, dmgbuild: { type: 'string' },
+    format: { type: 'string', multiple: true }, dmgbuild: { type: 'string' }, reuse: { type: 'boolean', default: false },
   } })
-  if (!values.source || !values.out || !values.cache) throw new Error('Usage: prepare-packaging-tools.mjs --source REPO --out WORK/packager --cache CACHE/packager [--target same-OS-target] [--format FORMAT] [--dmgbuild PM_BINARY]')
-  console.log(await preparePackagingTools({ source: values.source, out: values.out, cache: values.cache, target: values.target, formats: values.format, dmgbuild: values.dmgbuild }))
+  if (!values.source || !values.out || !values.cache) throw new Error('Usage: prepare-packaging-tools.mjs --source REPO --out WORK/packager --cache CACHE/packager [--target same-OS-target] [--format FORMAT] [--dmgbuild PM_BINARY] [--reuse]')
+  console.log(await preparePackagingTools({ source: values.source, out: values.out, cache: values.cache, target: values.target, formats: values.format, dmgbuild: values.dmgbuild, reuse: values.reuse }))
 }

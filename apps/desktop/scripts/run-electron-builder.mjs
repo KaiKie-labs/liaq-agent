@@ -69,13 +69,19 @@ export function validatePreparedBuilderArgs(args, inputs) {
 /**
  * Copy mutable toolsets into the build resources directory: upstream's custom
  * Windows tool contract requires containment there. Never chmod/sign the cache.
+ * Every prepared toolset — sevenZip, icons, winCodeSign, nsis — is emitted the
+ * same way, so a staged nsis toolset needs no special case here.
  * @param {import('./prepared-packaging.mjs').PreparedPackaging} inputs
+ * @param {string} [toolsRoot] copy destination override (tests); defaults to the config's build resources dir
  * @returns {string[]}
  */
-function toolsetArguments(inputs) {
-  const require = createRequire(path.join(source, 'apps/desktop/package.json'))
-  const config = require(path.join(app, 'electron-builder.config.cjs'))
-  const tools = path.join(app, config.directories?.buildResources || 'build', 'prepared-packaging-tools')
+export function toolsetArguments(inputs, toolsRoot) {
+  let tools = toolsRoot
+  if (!tools) {
+    const require = createRequire(path.join(source, 'apps/desktop/package.json'))
+    const config = require(path.join(app, 'electron-builder.config.cjs'))
+    tools = path.join(app, config.directories?.buildResources || 'build', 'prepared-packaging-tools')
+  }
   fs.mkdirSync(tools, { recursive: true })
   return Object.entries(inputs.toolsets).map(([name, directory]) => {
     const destination = path.join(tools, name)
@@ -161,8 +167,12 @@ export function runElectronBuilder(args, { spawn = spawnSync } = {}) {
     HERMES_PREPARED_NATIVE_DEPS: nativeDeps, HERMES_PREPARED_TARGET: inputs.target }
   if (inputs.dmgbuild) env.CUSTOM_DMGBUILD_PATH = inputs.dmgbuild
   if (inputs.windows?.dotnetRoot) env.DOTNET_ROOT = inputs.windows.dotnetRoot
+  // No MAKENSIS_PATH: app-builder-lib never reads it. The prepared nsis toolset is
+  // handed to the builder via toolsetArguments() as -c.toolsets.nsis.url=file://<dir>,
+  // which makes it run Bin/makensis.exe directly (NSISDIR set) instead of the batch
+  // launcher whose -X arguments cross-spawn 7.1.2 double-quotes.
   const result = spawn(process.execPath, [...preloads, path.join(builder, bin), ...args,
-    '--config', 'electron-builder.config.cjs', '--publish', 'never', `-c.electronDist=${inputs.electron}`,
+    '--config', process.env.HERMES_DESKTOP_EB_CONFIG || 'electron-builder.config.cjs', '--publish', 'never', `-c.electronDist=${inputs.electron}`,
     ...toolsetArguments(inputs)], { cwd: app, stdio: 'inherit', env })
   if (result.error) throw result.error
   return result.status ?? 1
@@ -171,7 +181,7 @@ export function runElectronBuilder(args, { spawn = spawnSync } = {}) {
 /** @param {string[]} args @returns {string[]} */
 function sourceFormats(args) {
   if (args.includes('--dir')) return ['dir']
-  const formats = args.filter(arg => ['dmg', 'zip', 'msix', 'AppImage', 'deb', 'rpm'].includes(arg))
+  const formats = args.filter(arg => ['dmg', 'zip', 'msix', 'nsis', 'AppImage', 'deb', 'rpm'].includes(arg))
   const platform = selectedPlatform(args)
   return formats.length ? formats : platform === 'darwin' ? ['dmg', 'zip'] : platform === 'win32' ? ['msix'] : ['AppImage']
 }

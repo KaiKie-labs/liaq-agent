@@ -364,8 +364,11 @@ def prepare_in_worker(request: BuildRequest) -> Path:
         from apps.desktop.scripts.prepare_dmgbuild import prepare_dmgbuild
         dmg = prepare_dmgbuild(request.cache / "tools", request.cache / "python/build")
         dmg_args = ["--dmgbuild", str(dmg)]
+    win_format = env.get("HERMES_DESKTOP_WIN_FORMAT", "msix")
+    format_args = ["--format", win_format] if win_format != "msix" else []
     run([str(node), "apps/desktop/scripts/prepare-packaging-tools.mjs", "--source", str(request.source),
-         "--out", str(packager), "--cache", str(request.cache / "packager"), "--target", request.target, *dmg_args],
+         "--out", str(packager), "--cache", str(request.cache / "packager"), "--target", request.target,
+         *format_args, *dmg_args],
         cwd=request.source, env=env)
     run([str(node), "apps/desktop/scripts/probe-prepared-native.mjs", "--source", str(request.source),
          "--native-deps", str(native), "--packaging", str(packager / "prepared.json"),

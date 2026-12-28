@@ -4,11 +4,19 @@ import os
 import shlex
 import subprocess
 import sys
+from importlib.util import cache_from_source
 from pathlib import Path
 
 import pytest
 
-from scripts.bundles.bytecode import MARKER, _compileall_command, bake_bytecode
+from scripts.bundles.bytecode import (
+    MARKER,
+    _MAX_PATH,
+    _ID_MARGIN,
+    _pyc_path_exceeds_windows_max_path,
+    _compileall_command,
+    bake_bytecode,
+)
 
 _LIB = f"lib/python{sys.version_info.major}.{sys.version_info.minor}"
 
@@ -171,11 +179,85 @@ def test_compileall_command_avoids_parallel_stdlib_race_on_windows(tmp_path):
 
     win_site = _compileall_command(python, site, is_stdlib=False, is_windows=True)
     assert "-B" in win_site
-    assert win_site[win_site.index("-j") + 1] == "0"
+    assert "-j" not in win_site
 
     posix_stdlib = _compileall_command(python, stdlib, is_stdlib=True, is_windows=False)
     assert "-B" in posix_stdlib
     assert posix_stdlib[posix_stdlib.index("-j") + 1] == "0"
+
+
+def test_pyc_path_exceeds_windows_max_path_classification(tmp_path):
+    """The MAX_PATH classification: long canonical pyc paths are limited only
+    on Windows; short paths are never limited."""
+    short = tmp_path / "a" / "b.py"
+    assert not _pyc_path_exceeds_windows_max_path(short, is_windows=True)
+    assert not _pyc_path_exceeds_windows_max_path(short, is_windows=False)
+
+    deep = tmp_path
+    mod_name = "m" * 60 + ".py"
+    while len(cache_from_source(str(deep / mod_name))) < 240:
+        deep = deep / ("d" * 40)
+    long_mod = deep / mod_name
+    assert len(cache_from_source(str(long_mod))) + _ID_MARGIN >= _MAX_PATH
+    assert _pyc_path_exceeds_windows_max_path(long_mod, is_windows=True)
+    assert not _pyc_path_exceeds_windows_max_path(long_mod, is_windows=False)
+
+
+def test_bake_tolerates_windows_max_path_limited_modules(tmp_path, monkeypatch):
+    """On Windows, compileall exits non-zero for modules whose canonical pyc
+    path exceeds MAX_PATH (py_compile's atomic temp file cannot be created).
+    bake_bytecode tolerates exactly those modules and still requires pycs for
+    every other module."""
+    monkeypatch.setattr(sys, "platform", "win32")
+    root = _make_payload(tmp_path)
+    site = root / "venv" / _LIB / "site-packages"
+    (site / "dep.py").write_text("Y = 2\n")
+    (site / "normal.py").write_text("N = 1\n")
+    subprocess.run(
+        [sys.executable, "-I", "-m", "compileall", "-q", "-f",
+         "--invalidation-mode", "unchecked-hash",
+         str(site / "dep.py"), str(site / "normal.py")],
+        check=True)
+    deep = site
+    mod_name = "m" * 60 + ".py"
+    while len(cache_from_source(str(deep / mod_name))) < 240:
+        deep = deep / ("d" * 40)
+    (deep / mod_name).parent.mkdir(parents=True, exist_ok=True)
+    (deep / mod_name).write_text("X = 1\n")
+    python = _staged_python(root)
+
+    real_run = subprocess.run
+
+    def fake_run(cmd, **kwargs):
+        # Simulate compileall exiting non-zero on the site-packages root
+        # (Windows MAX_PATH FileNotFoundError for the deep module); real
+        # compileall runs for every other root so their pycs get written.
+        if str(site) in cmd:
+            raise subprocess.CalledProcessError(1, cmd)
+        return real_run(cmd, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    result = bake_bytecode(root, python)
+    assert result["modules"] >= 1
+    assert Path(cache_from_source(str(site / "normal.py"))).is_file()
+    assert not Path(cache_from_source(str(deep / mod_name))).is_file()
+
+
+def test_bake_fails_on_non_max_path_missing_pyc_windows(tmp_path, monkeypatch):
+    """A module missing its pyc for any reason other than Windows MAX_PATH is
+    a real compile failure and fails the bake."""
+    monkeypatch.setattr(sys, "platform", "win32")
+    root = _make_payload(tmp_path)
+    site = root / "venv" / _LIB / "site-packages"
+    (site / "normal.py").write_text("N = 1\n")
+    python = _staged_python(root)
+
+    def fake_run(cmd, **kwargs):
+        raise subprocess.CalledProcessError(1, cmd)
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    with pytest.raises(ValueError, match="no bytecode pyc"):
+        bake_bytecode(root, python)
 
 
 @pytest.mark.platforms("posix")

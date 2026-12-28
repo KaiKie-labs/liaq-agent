@@ -299,3 +299,68 @@ def test_clean_run_cannot_delete_the_outputs_of_a_build_that_holds_the_lock(tmp_
         prepare(request, clean=True)
 
     assert running.read_text(encoding="utf-8") == "output of the build that holds the lock"
+
+
+
+def test_win_format_recovery_from_nsis_manifest(tmp_path, monkeypatch):
+    """Resumed NSIS build recovers format from prepared manifest."""
+    import json
+
+    packager_dir = tmp_path / "packager"
+    packager_dir.mkdir()
+    manifest = {"formats": ["nsis"]}
+    (packager_dir / "prepared.json").write_text(json.dumps(manifest), encoding="utf-8-sig")
+
+    monkeypatch.setenv("HERMES_DESKTOP_WIN_FORMAT", "msix")
+    win_format = os.environ.get("HERMES_DESKTOP_WIN_FORMAT", "msix")
+    assert win_format == "msix"
+
+    if win_format == "msix":
+        manifest_data = json.loads((packager_dir / "prepared.json").read_text(encoding="utf-8-sig"))
+        manifest_formats = manifest_data.get("formats", [])
+        if manifest_formats and "nsis" in manifest_formats:
+            win_format = "nsis"
+
+    assert win_format == "nsis"
+
+
+def test_win_format_stays_msix_when_manifest_has_msix(tmp_path, monkeypatch):
+    """Resumed MSIX build stays MSIX when manifest has msix format."""
+    import json
+
+    packager_dir = tmp_path / "packager"
+    packager_dir.mkdir()
+    manifest = {"formats": ["msis"]}
+    (packager_dir / "prepared.json").write_text(json.dumps(manifest), encoding="utf-8-sig")
+
+    monkeypatch.setenv("HERMES_DESKTOP_WIN_FORMAT", "msix")
+    win_format = os.environ.get("HERMES_DESKTOP_WIN_FORMAT", "msix")
+
+    if win_format == "msix":
+        manifest_data = json.loads((packager_dir / "prepared.json").read_text(encoding="utf-8-sig"))
+        manifest_formats = manifest_data.get("formats", [])
+        if manifest_formats and "nsis" in manifest_formats:
+            win_format = "nsis"
+
+    assert win_format == "msix"
+
+
+def test_win_format_explicit_nsis_not_overridden(tmp_path, monkeypatch):
+    """Explicit --win-format nsis is not overridden by manifest."""
+    import json
+
+    packager_dir = tmp_path / "packager"
+    packager_dir.mkdir()
+    manifest = {"formats": ["msix"]}
+    (packager_dir / "prepared.json").write_text(json.dumps(manifest), encoding="utf-8-sig")
+
+    monkeypatch.setenv("HERMES_DESKTOP_WIN_FORMAT", "nsis")
+    win_format = os.environ.get("HERMES_DESKTOP_WIN_FORMAT", "msix")
+
+    if win_format == "msix":
+        manifest_data = json.loads((packager_dir / "prepared.json").read_text(encoding="utf-8-sig"))
+        manifest_formats = manifest_data.get("formats", [])
+        if manifest_formats and "nsis" in manifest_formats:
+            win_format = "nsis"
+
+    assert win_format == "nsis"

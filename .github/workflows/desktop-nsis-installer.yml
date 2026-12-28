@@ -1,0 +1,91 @@
+name: Desktop Windows x64 NSIS installer
+
+# Builds a per-user NSIS .exe installer for Liaq on Windows 10.
+# Opt-in, separate from the MSIX release path: no Azure signing, no R2
+# secrets, no stable release tags, no Store builds. Uploads the installer
+# as a GitHub Actions artifact.
+
+on:
+  push:
+    branches: ['desktop/windows10-nsis-installer']
+  workflow_dispatch:
+    inputs:
+      win-format:
+        description: 'Windows package format'
+        type: choice
+        default: 'nsis'
+        options: ['nsis']
+      variant:
+        description: 'Desktop variant'
+        type: choice
+        default: 'bundled'
+        options: ['bundled', 'light']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-nsis-installer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-nsis:
+    name: Build Windows x64 NSIS installer
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env:
+      HERMES_DESKTOP_WIN_FORMAT: ${{ github.event_name == 'workflow_dispatch' && inputs.win-format || 'nsis' }}
+      HERMES_DESKTOP_VARIANT: ${{ github.event_name == 'workflow_dispatch' && inputs.variant || 'bundled' }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up the locked PM toolchain
+        uses: ./.github/actions/setup-pm
+        with:
+          toolchain: all
+          cache-node: false
+          save-tools-cache: false
+
+      - name: Install locked Node dependencies
+        shell: bash
+        run: |
+          pnpm install --frozen-lockfile --filter "{./apps/desktop}..." --ignore-scripts
+
+      - name: Prepare and build the desktop NSIS installer
+        shell: bash
+        working-directory: apps/desktop
+        timeout-minutes: 45
+        run: |
+          python ../../scripts/bundles/desktop.py \
+            --win-format ${{ env.HERMES_DESKTOP_WIN_FORMAT }} \
+            --variant ${{ env.HERMES_DESKTOP_VARIANT }} \
+            --commit ${{ github.sha }} \
+            --work "$GITHUB_WORKSPACE/.build/desktop-job" \
+            --cache "$GITHUB_WORKSPACE/.cache/desktop-inputs"
+
+      - name: Locate the NSIS installer
+        id: locate
+        shell: pwsh
+        working-directory: apps/desktop
+        run: |
+          $installer = Get-ChildItem -LiteralPath release -Filter '*.exe' -Recurse |
+            Where-Object { $_.Name -like '*setup*' -and $_.Name -notlike '*uninstall*' } |
+            Sort-Object LastWriteTime -Descending |
+            Select-Object -First 1
+          if (-not $installer) {
+            Get-ChildItem -LiteralPath release -Recurse | Select-Object -First 50 FullName
+            throw 'no NSIS setup .exe found under release/'
+          }
+          "nsis-installer=$($installer.FullName)" >> $env:GITHUB_OUTPUT
+          "nsis-installer-name=$($installer.Name)" >> $env:GITHUB_OUTPUT
+
+      - name: Upload NSIS installer artifact
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: liaq-nsis-installer-${{ github.run_attempt }}
+          path: ${{ steps.locate.outputs.nsis-installer }}
+          retention-days: 30
+          if-no-files-found: error
