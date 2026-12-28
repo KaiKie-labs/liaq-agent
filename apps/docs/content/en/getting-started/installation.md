@@ -148,7 +148,12 @@ docker run --rm -it \
 
 Run the `liaq` command explicitly. Liaq ignores the image's `HERMES_HOME`, so set
 `LIAQ_HOME=/opt/data` to make it use the mounted directory (without it, Liaq uses
-`/opt/data/.liaq`):
+`/opt/data/.liaq`).
+
+If you already ran the container without it, your settings, credentials and sessions
+are in `.liaq` inside the mounted directory. Keep them in use with
+`-e LIAQ_HOME=/opt/data/.liaq`, or back that directory up and copy its contents to the
+mounted directory before switching to `/opt/data`. The same applies with `--env-file`.
 
 ```bash
 docker run --rm -it \
