@@ -182,18 +182,18 @@ class TestPowerShell51Compatibility:
 
     def test_parameter_defaults_wrap_if_in_a_subexpression(self):
         """``[string]$X = if (...)`` in param() is a parse error; ``$(if ...)`` is valid."""
-        script = (REPO_ROOT / "scripts/install.ps1").read_text()
+        script = (REPO_ROOT / "scripts/install.ps1").read_text(encoding="utf-8")
         params = script[script.index("\nparam("):script.index('$ErrorActionPreference = "Stop"')]
         assert not re.search(r"=\s*if\s*\(", params)
 
     def test_no_if_parenthesized_argument(self):
         """No -Module (if ...) parenthesized-argument patterns remain."""
-        script = (REPO_ROOT / "scripts/install.ps1").read_text()
+        script = (REPO_ROOT / "scripts/install.ps1").read_text(encoding="utf-8")
         assert "-Module (if " not in script, "install.ps1 still contains -Module (if ...) pattern"
 
     def test_stage_complete_brace_balanced(self):
         """Stage-Complete function has balanced braces (no missing close)."""
-        script = (REPO_ROOT / "scripts/install.ps1").read_text()
+        script = (REPO_ROOT / "scripts/install.ps1").read_text(encoding="utf-8")
         # Find Stage-Complete and count braces to its close
         idx = script.find("function Stage-Complete {")
         assert idx != -1, "Stage-Complete function not found"
@@ -221,7 +221,7 @@ class TestPowerShell51Compatibility:
 
     def test_no_ternary_operator(self):
         """No ternary conditional (?:), a PowerShell 7-only operator."""
-        script = (REPO_ROOT / "scripts/install.ps1").read_text()
+        script = (REPO_ROOT / "scripts/install.ps1").read_text(encoding="utf-8")
         # PowerShell ternary is written ``cond ? ifTrue : ifFalse``: a word,
         # ``? ``, a word, then ``:``. A lone ``?`` (comment, regex quantifier)
         # is not a ternary.
@@ -231,13 +231,13 @@ class TestPowerShell51Compatibility:
 
     def test_no_null_conditional_operator(self):
         """No null-conditional ?. or ?[], PowerShell 7-only operators."""
-        script = (REPO_ROOT / "scripts/install.ps1").read_text()
+        script = (REPO_ROOT / "scripts/install.ps1").read_text(encoding="utf-8")
         assert '?.' not in script, "install.ps1 uses the PowerShell 7-only null-conditional ?."
         assert '?[' not in script, "install.ps1 uses the PowerShell 7-only null-conditional ?[]"
 
     def test_no_using_namespace(self):
         """No using namespace directive, unavailable in Windows PowerShell 5.1."""
-        script = (REPO_ROOT / "scripts/install.ps1").read_text()
+        script = (REPO_ROOT / "scripts/install.ps1").read_text(encoding="utf-8")
         assert 'using namespace' not in script, \
             "install.ps1 uses the PowerShell 7-only using namespace directive"
 
@@ -310,24 +310,24 @@ class TestInstallerProductBranding:
 
     def test_banner_mentions_liaq_runtime(self):
         """Liaq banner says 'Liaq Runtime Installer'."""
-        script = (REPO_ROOT / "scripts/install.ps1").read_text()
+        script = (REPO_ROOT / "scripts/install.ps1").read_text(encoding="utf-8")
         assert "Liaq Runtime Installer" in script
         assert "Hermes Agent Installer" in script  # default product unchanged
 
     def test_banner_builder_attribution_liaq(self):
         """Liaq banner says 'built by Now Research'."""
-        script = (REPO_ROOT / "scripts/install.ps1").read_text()
+        script = (REPO_ROOT / "scripts/install.ps1").read_text(encoding="utf-8")
         assert "built by Now Research" in script
 
     def test_completion_mentions_liaq_cmd(self):
         """Liaq completion message names the liaq command."""
-        script = (REPO_ROOT / "scripts/install.ps1").read_text()
+        script = (REPO_ROOT / "scripts/install.ps1").read_text(encoding="utf-8")
         assert "$productName install complete" in script
         assert "Run: $productCmd" in script
 
     def test_shortcut_names_are_product_aware(self):
         """Desktop/Start shortcuts use product-aware names."""
-        script = (REPO_ROOT / "scripts/install.ps1").read_text()
+        script = (REPO_ROOT / "scripts/install.ps1").read_text(encoding="utf-8")
         assert "$shortcutName.lnk" in script
 
 
