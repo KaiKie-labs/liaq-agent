@@ -94,7 +94,11 @@ $script:BoundParams = $PSBoundParameters
 # Under iex, script scope is the caller's session and outlives a run; start
 # each run without the previous run's answer (see Set-LauncherUserPath).
 $script:BinDirOnCallerPath = $null
-$RepoUrl = if ($env:HERMES_REPO_URL) { $env:HERMES_REPO_URL } else { "https://github.com/NousResearch/hermes-agent.git" }
+# The caller's HERMES_HOME, before anything here rewrites it.
+$script:CallerHermesHome = $env:HERMES_HOME
+$RepoSlug = if ($Product -ceq 'liaq') { 'KaiKie-labs/liaq-agent' } else { 'NousResearch/hermes-agent' }
+$RepoUrl = if ($env:HERMES_REPO_URL) { $env:HERMES_REPO_URL } else { "https://github.com/$RepoSlug.git" }
+$UpstreamRepoPattern = '^(https://github\.com/|git@github\.com:|ssh://git@github\.com/)NousResearch/hermes-agent(\.git)?/?$'
 
 # --- BEGIN GENERATED: bootstrap pins (scripts/gen-bootstrap-pins.py) ---
 # Derived from pm/lock.json. DO NOT EDIT BY HAND:
@@ -351,7 +355,7 @@ function Initialize-ResolvedPaths {
         ConvertTo-LongPath $(
             # liaq reads LIAQ_HOME and never HERMES_HOME (liaq_cli/main.py), so
             # an existing Hermes install must not decide where liaq is set up.
-            if ($Product -ceq 'liaq' -and $env:LIAQ_HOME) { $env:LIAQ_HOME }
+            if ($Product -ceq 'liaq' -and "$env:LIAQ_HOME".Trim()) { "$env:LIAQ_HOME".Trim() }
             elseif ($Product -cne 'liaq' -and $env:HERMES_HOME) { $env:HERMES_HOME }
             else { "$env:LOCALAPPDATA\$defaultProductRoot" }
         )
@@ -710,7 +714,7 @@ function Write-Err([string]$msg) { Write-Host "[X] $msg" -ForegroundColor Red }
 
 function Write-Banner {
     $productName = if ($Product -ceq 'liaq') { 'Liaq Runtime Installer' } else { 'Hermes Agent Installer' }
-    $builder = if ($Product -ceq 'liaq') { 'built by Now Research' } else { 'by Nous Research' }
+    $builder = if ($Product -ceq 'liaq') { 'built by KaiKie' } else { 'by Nous Research' }
     Write-Host ""
     Write-Host "+---------------------------------------------------------+" -ForegroundColor Magenta
     Write-Host "|             * $productName                    |" -ForegroundColor Magenta
@@ -996,13 +1000,13 @@ function Get-LatestStableRelease([string]$Origin) {
     $pattern = '^v(0|[1-9]\d{0,2})\.(0|[1-9]\d*)\.(0|[1-9]\d*)$'  # update_channel.STABLE_TAG_RE
     $tag = ''
     try {
-        $release = Invoke-RestMethod -Uri 'https://api.github.com/repos/NousResearch/hermes-agent/releases/latest' `
+        $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$RepoSlug/releases/latest" `
             -Headers @{ Accept = 'application/vnd.github+json'; 'User-Agent' = 'hermes-installer' } -TimeoutSec 20
         $tag = "$($release.tag_name)"
     } catch { }
     if ($tag -cnotmatch $pattern) {
         try {
-            $request = [Net.HttpWebRequest]::Create('https://github.com/NousResearch/hermes-agent/releases/latest')
+            $request = [Net.HttpWebRequest]::Create("https://github.com/$RepoSlug/releases/latest")
             $request.Method = 'HEAD'
             $request.AllowAutoRedirect = $false
             $request.Timeout = 20000
@@ -1139,6 +1143,12 @@ function Stage-Repository {
         # An explicit HERMES_REPO_URL names the source for reruns too, not
         # just the first clone.
         if ($env:HERMES_REPO_URL) {
+            Invoke-Native { git -C $InstallDir remote set-url origin $RepoUrl }
+            if ($LASTEXITCODE) { Fail "cannot point origin at $RepoUrl" git_fetch_failed }
+        } elseif ($Product -ceq 'liaq' -and
+                "$(Invoke-Native { git -C $InstallDir config --get remote.origin.url })" -match $UpstreamRepoPattern) {
+            # Earlier installs cloned upstream Hermes, which has no liaq command.
+            Write-Warn "this checkout followed NousResearch/hermes-agent; pointing origin at $RepoUrl"
             Invoke-Native { git -C $InstallDir remote set-url origin $RepoUrl }
             if ($LASTEXITCODE) { Fail "cannot point origin at $RepoUrl" git_fetch_failed }
         }
@@ -1507,9 +1517,12 @@ function Stage-Products {
 }
 
 function Set-LauncherUserPath([string]$binDir) {
+    # liaq's bin also holds a `hermes` launcher for its own checkout, so it goes
+    # last: an existing Hermes install keeps answering to `hermes`.
+    $append = $Product -ceq 'liaq'
     $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
     if ($userPath -notlike "*$binDir*") {
-        [Environment]::SetEnvironmentVariable("Path", "$binDir;$userPath", "User")
+        [Environment]::SetEnvironmentVariable("Path", (Join-PathEntry $userPath $binDir $append), "User")
         Write-Ok "added $binDir to your user PATH (new shells pick it up)"
     }
     # The registry write only reaches shells started later. $env:Path is
@@ -1521,7 +1534,14 @@ function Set-LauncherUserPath([string]$binDir) {
     $sessionEntries = @($env:Path -split ';' | ForEach-Object { $_.TrimEnd('\') })
     $onPath = $sessionEntries -contains $binDir.TrimEnd('\')
     if ($null -eq $script:BinDirOnCallerPath) { $script:BinDirOnCallerPath = $onPath }
-    if (-not $onPath) { $env:Path = "$binDir;$env:Path" }
+    if (-not $onPath) { $env:Path = Join-PathEntry $env:Path $binDir $append }
+}
+
+# Add $Entry to the ;-separated $PathList, in front unless $Append.
+function Join-PathEntry([string]$PathList, [string]$Entry, [bool]$Append) {
+    if (-not $PathList) { return $Entry }
+    if ($Append) { return "$($PathList.TrimEnd(';'));$Entry" }
+    return "$Entry;$PathList"
 }
 
 function Write-PathReloadHint {
@@ -1554,13 +1574,19 @@ function Stage-Config {
 # deleted; say what liaq will not read so the user can copy it themselves.
 function Write-LiaqHomeNotices {
     $runtimeHome = "$env:LOCALAPPDATA\liaq"
-    if ($env:LIAQ_HOME) { $runtimeHome = $env:LIAQ_HOME }
-    if ((ConvertTo-LongPath $runtimeHome).TrimEnd('\', '/') -ne "$HermesHome".TrimEnd('\', '/')) {
+    if ("$env:LIAQ_HOME".Trim()) { $runtimeHome = "$env:LIAQ_HOME".Trim() }
+    $runtimeKey = (ConvertTo-LongPath $runtimeHome).TrimEnd('\', '/')
+    $installKey = "$HermesHome".TrimEnd('\', '/')
+    if ($runtimeKey -ne $installKey) {
         Write-Warn "liaq reads its settings from $runtimeHome, not $HermesHome; set LIAQ_HOME=$HermesHome to use this directory"
     }
-    $old = "$env:LOCALAPPDATA\hermes"
-    if (Test-Path (Join-Path $old 'liaq-agent')) {
-        Write-Warn "an earlier Liaq checkout is in $old\liaq-agent; it was left untouched, and liaq does not read $old"
+    foreach ($old in @("$env:LOCALAPPDATA\hermes", "$script:CallerHermesHome")) {
+        if (-not $old) { continue }
+        $oldKey = (ConvertTo-LongPath $old).TrimEnd('\', '/')
+        if ($oldKey -eq $runtimeKey -or $oldKey -eq $installKey) { continue }
+        if (Test-Path (Join-Path $old 'liaq-agent')) {
+            Write-Warn "an earlier Liaq checkout is in $old\liaq-agent; it was left untouched, and liaq does not read $old"
+        }
     }
 }
 
@@ -1802,6 +1828,9 @@ if ($script:IsDotSourced) {
 if ($Product -cnotin @('hermes', 'liaq')) {
     Fail "-Product must be hermes or liaq, not $Product" other
 }
+# A liaq install must not leave the caller's shell pointing Hermes at liaq's
+# home. `finally` covers success, failure, `exit` and Ctrl-C.
+try {
 Initialize-ResolvedPaths
 
 # Keep uv from discovering uv.toml / pyproject.toml config from whatever
@@ -1882,4 +1911,11 @@ try {
 } finally {
     # Ctrl-C stops the run without reaching catch; finally still runs (no-op after a receipt).
     Write-InstallReceipt "failed" $script:InstallStage "interrupted"
+}
+} finally {
+    if ($Product -ceq 'liaq') {
+        # $null removes the variable, restoring a caller that had none.
+        if ($null -eq $script:CallerHermesHome) { Remove-Item Env:HERMES_HOME -ErrorAction SilentlyContinue }
+        else { $env:HERMES_HOME = $script:CallerHermesHome }
+    }
 }

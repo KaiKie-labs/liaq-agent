@@ -20,7 +20,6 @@ set -u
 # hygiene can't break the locked sync the way it used to before pm owned it.
 export UV_NO_CONFIG=1
 
-REPO_URL="${HERMES_REPO_URL:-https://github.com/NousResearch/hermes-agent.git}"
 BRANCH="main"
 INSTALL_COMMIT=""
 # The update channel to install: stable (the latest published release, the default for the
@@ -122,14 +121,25 @@ esac
 # liaq reads LIAQ_HOME and never HERMES_HOME (liaq_cli/main.py), so an existing
 # Hermes install's HERMES_HOME must not decide where liaq is set up.
 if [ "$PRODUCT" = liaq ]; then
-    LIAQ_RUNTIME_HOME="${LIAQ_HOME:-$HOME/.liaq}"
+    # Trimmed like liaq_cli/main.py, so a blank or padded value means the same there.
+    liaq_env="${LIAQ_HOME:-}"
+    liaq_env="${liaq_env#"${liaq_env%%[![:space:]]*}"}"
+    liaq_env="${liaq_env%"${liaq_env##*[![:space:]]}"}"
+    LIAQ_RUNTIME_HOME="${liaq_env:-$HOME/.liaq}"
     LIAQ_PREVIOUS_HOME="${HERMES_HOME:-}"
     HERMES_HOME="${HOME_FLAG:-$LIAQ_RUNTIME_HOME}"
     PRODUCT_TITLE="Liaq"
+    REPO_SLUG="KaiKie-labs/liaq-agent"
+    PRODUCT_IDENTITY="Liaq Runtime"
+    OTHER_IDENTITY="Hermes Agent"
 else
     HERMES_HOME="${HOME_FLAG:-${HERMES_HOME:-$HOME/.hermes}}"
     PRODUCT_TITLE="Hermes"
+    REPO_SLUG="NousResearch/hermes-agent"
+    PRODUCT_IDENTITY="Hermes Agent"
+    OTHER_IDENTITY="Liaq Runtime"
 fi
+REPO_URL="${HERMES_REPO_URL:-https://github.com/$REPO_SLUG.git}"
 
 INSTALL_DIR="${INSTALL_DIR:-$HERMES_HOME/${PRODUCT}-agent}"
 export HERMES_HOME
@@ -233,7 +243,11 @@ print_banner() {
     else
         printf '%s\n' "│             ☤ Hermes Agent Installer                    │"
     fi
-    printf '%s\n' "│  An open source AI agent by Nous Research.              │"
+    if [ "$PRODUCT" = liaq ]; then
+        printf '%s\n' "│  An open source AI agent built by KaiKie.               │"
+    else
+        printf '%s\n' "│  An open source AI agent by Nous Research.              │"
+    fi
     printf '%s\n' "└─────────────────────────────────────────────────────────┘"
     printf '%s\n' "$C_NC"
 }
@@ -739,11 +753,11 @@ is_official_repo() {
 latest_stable_release() {
     local tag
     tag="$(curl -fsSL --connect-timeout 5 --max-time 20 -H 'Accept: application/vnd.github+json' \
-        https://api.github.com/repos/NousResearch/hermes-agent/releases/latest 2>/dev/null \
+        "https://api.github.com/repos/$REPO_SLUG/releases/latest" 2>/dev/null \
         | sed -n 's/^[[:space:]]*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
     if ! valid_stable_tag "$tag"; then
         tag="$(curl -fsSI --connect-timeout 5 --max-time 20 \
-            https://github.com/NousResearch/hermes-agent/releases/latest 2>/dev/null \
+            "https://github.com/$REPO_SLUG/releases/latest" 2>/dev/null \
             | tr -d '\r' | sed -n 's#^[Ll]ocation:.*/releases/tag/\([^/]*\)$#\1#p' | tail -n 1)"
     fi
     if ! valid_stable_tag "$tag"; then
@@ -818,6 +832,10 @@ stage_repository() {
         # An explicit HERMES_REPO_URL names the source for reruns too, not
         # just the first clone.
         if [ -n "${HERMES_REPO_URL:-}" ]; then
+            git -C "$INSTALL_DIR" remote set-url origin "$REPO_URL" || fail "cannot point origin at $REPO_URL" git_fetch_failed
+        elif [ "$PRODUCT" = liaq ] && is_official_repo "$(git -C "$INSTALL_DIR" config --get remote.origin.url)"; then
+            # Earlier installs cloned upstream Hermes, which has no liaq command.
+            log_warn "this checkout followed NousResearch/hermes-agent; pointing origin at $REPO_URL"
             git -C "$INSTALL_DIR" remote set-url origin "$REPO_URL" || fail "cannot point origin at $REPO_URL" git_fetch_failed
         fi
         # No recorded choice: an official checkout tracks stable, as `hermes update` does.
@@ -1190,6 +1208,17 @@ wire_shell_path() {
     esac
 }
 
+# The launcher must exist, run, and be this product's entry point.
+verify_product_launcher() {
+    local exe="$INSTALL_DIR/.hermes/bin/${PRODUCT}" version_out
+    [ -x "$exe" ] || fail "${PRODUCT} executable not found at $exe; installation incomplete" products_build_failed
+    version_out="$("$exe" --version 2>&1)" || fail "${PRODUCT} --version failed; installation incomplete" products_build_failed
+    case "$version_out" in
+        *"$PRODUCT_IDENTITY"*) : ;;
+        *"$OTHER_IDENTITY"*) fail "${PRODUCT} --version reports $OTHER_IDENTITY identity; wrong entry point" products_build_failed ;;
+    esac
+}
+
 stage_products() {
     # The whole tail in one place, by calling the completion an update calls:
     # publish the commands, build the products (tui/web, plus the desktop app),
@@ -1207,6 +1236,7 @@ stage_products() {
         "$boot_py" -I -B -X utf8 hermes_cli/source_completion.py "${args[@]}") \
         || fail "app products or command publication failed" products_build_failed
     wire_shell_path
+    verify_product_launcher
     log_success "app products and ${PRODUCT} command ready"
 }
 
@@ -1226,7 +1256,8 @@ liaq_home_notices() {
         log_warn "liaq reads its settings from $LIAQ_RUNTIME_HOME, not $HERMES_HOME; set LIAQ_HOME=$HERMES_HOME to use this directory"
     fi
     for old in "$HOME/.hermes" "${LIAQ_PREVIOUS_HOME:-}"; do
-        [ -n "$old" ] && [ "$old" != "$HERMES_HOME" ] && [ -d "$old/liaq-agent" ] || continue
+        [ -n "$old" ] && [ "$old" != "$HERMES_HOME" ] && [ "$old" != "$LIAQ_RUNTIME_HOME" ] \
+            && [ -d "$old/liaq-agent" ] || continue
         log_warn "an earlier Liaq checkout is in $old/liaq-agent; it was left untouched, and liaq does not read $old"
     done
 }
@@ -1307,21 +1338,8 @@ stage_complete() {
         "$INSTALL_DIR/.hermes/bin/${PRODUCT}" update --set-channel "$CHANNEL" \
             || fail "could not save the $CHANNEL update channel" other
     fi
-    # Post-install verification: confirm the product executable exists and is runnable.
-    # This catches the failure mode where the installer reports success but the
-    # expected executable (e.g. `liaq`) is missing from the environment.
-    local bin_dir="$INSTALL_DIR/.hermes/bin"
-    local exe="$bin_dir/${PRODUCT}"
-    if [ ! -x "$exe" ]; then
-        fail "${PRODUCT} executable not found at $exe; installation incomplete" products_build_failed
-    fi
-    # Verify the executable resolves to the Liaq entry point, not the upstream Hermes executable.
-    local version_out
-    version_out="$("$exe" --version 2>&1)" || fail "${PRODUCT} --version failed; installation incomplete" products_build_failed
-    case "$version_out" in
-        *"${PRODUCT_TITLE} Runtime"*) : ;;  # expected product identity
-        *"Hermes Agent"*) fail "${PRODUCT} --version reports Hermes Agent identity; wrong entry point" products_build_failed ;;
-    esac
+    # A stage-driven run may skip `products`; a launcher that is there must be ours.
+    [ ! -x "$INSTALL_DIR/.hermes/bin/${PRODUCT}" ] || verify_product_launcher
     log_success "${PRODUCT_TITLE} Agent install complete. Run: ${PRODUCT}"
 }
 
