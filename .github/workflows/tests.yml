@@ -120,6 +120,8 @@ jobs:
           HERMES_TEST_FORKSERVER: "1"
           HERMES_TEST_POOLED: "1"
           HERMES_TEST_WORKERS: 8  # 4 vCPU standard runner
+          # A pooled batch shares one 600s budget; 30 files overrun it on 4 vCPU.
+          HERMES_TEST_BATCH_SIZE: "10"
           HERMES_TEST_FILE_TIMEOUT: 600
           # Ensure tests don't accidentally call real APIs
           OPENROUTER_API_KEY: ""
