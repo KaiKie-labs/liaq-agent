@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import time as _time
+from hermes_cli.product_identity import is_liaq
 from dataclasses import dataclass
 from pathlib import Path
 from typing import NoReturn
@@ -1833,7 +1834,7 @@ def _cmd_update_impl(args, gateway_mode: bool):
     opts = _resolve_update_options(args, gateway_mode)
     gw_input_fn, assume_yes = opts.gw_input_fn, opts.assume_yes
 
-    print("☤ Updating Hermes Agent...")
+    print((("𝕷" if is_liaq() else "☤") + " Updating " + ("Liaq" if is_liaq() else "Hermes") + " Agent..."))
     print()
 
     _pre_update_plan = _begin_update_receipt_and_plan(args)
