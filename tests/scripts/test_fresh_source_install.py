@@ -104,7 +104,10 @@ def test_current_installer_publishes_real_dependencies_and_warm_path(tmp_path, s
         "import installer_probe, json, sys\n"
         "from pathlib import Path\n"
         "PROJECT_ROOT = Path(__file__).resolve().parents[1]\n"
-        "def main():\n print(json.dumps({'module':installer_probe.__file__, 'argv':sys.argv[1:]}))\n"
+        # The installer's last stage asks the launcher which product it is.
+        "def main():\n"
+        " if sys.argv[1:] == ['--version']: return print('Hermes Agent v0 (fixture)')\n"
+        " print(json.dumps({'module':installer_probe.__file__, 'argv':sys.argv[1:]}))\n"
         "if __name__ == '__main__': main()\n", encoding="utf-8")
     docroot, url = served
     (source / "pm/artifact-mirror.json").write_text(
