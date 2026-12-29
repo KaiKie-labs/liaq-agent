@@ -1236,7 +1236,6 @@ stage_products() {
         "$boot_py" -I -B -X utf8 hermes_cli/source_completion.py "${args[@]}") \
         || fail "app products or command publication failed" products_build_failed
     wire_shell_path
-    verify_product_launcher
     log_success "app products and ${PRODUCT} command ready"
 }
 
@@ -1338,8 +1337,11 @@ stage_complete() {
         "$INSTALL_DIR/.hermes/bin/${PRODUCT}" update --set-channel "$CHANNEL" \
             || fail "could not save the $CHANNEL update channel" other
     fi
-    # A stage-driven run may skip `products`; a launcher that is there must be ours.
-    [ ! -x "$INSTALL_DIR/.hermes/bin/${PRODUCT}" ] || verify_product_launcher
+    # A full run must end with a working command. A stage-driven run may skip
+    # `products`, but a launcher that is there must still be ours.
+    if [ "$INSTALL_LADDER" = true ] || [ -x "$INSTALL_DIR/.hermes/bin/${PRODUCT}" ]; then
+        verify_product_launcher
+    fi
     log_success "${PRODUCT_TITLE} Agent install complete. Run: ${PRODUCT}"
 }
 
