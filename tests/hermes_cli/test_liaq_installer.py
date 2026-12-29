@@ -214,6 +214,18 @@ class TestInstallShExecution:
         result = _install_sh(tmp_path, "--dir", str(checkout), "--stage", "complete")
         assert result.returncode == 0, result.stdout + result.stderr
 
+    def test_full_run_requires_the_launcher(self, tmp_path):
+        checkout = tmp_path / "checkout"
+        checkout.mkdir()
+        result = subprocess.run(
+            [BASH, "-c", '. scripts/install.sh --manifest >/dev/null; INSTALL_DIR="$0"; '
+                         "INSTALL_LADDER=true; stage_complete", str(checkout)],
+            capture_output=True, text=True, cwd=REPO_ROOT, check=False,
+            env={"PATH": os.environ["PATH"], "HOME": str(tmp_path)},
+        )
+        assert result.returncode != 0
+        assert "executable not found" in result.stdout + result.stderr
+
 
 _LIAQ_URL = "https://github.com/KaiKie-labs/liaq-agent.git"
 _HERMES_URL = "https://github.com/NousResearch/hermes-agent.git"
@@ -576,3 +588,14 @@ class TestLiaqFirstRunGuard:
 
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-v"]))
+
+
+@pytest.mark.platforms("posix")
+def test_liaq_convenience_is_recognized_on_republication(tmp_path):
+    """A second publish (rerun or update) must own the liaq command it wrote."""
+    from hermes_cli import _launchers
+
+    root, out = tmp_path / "checkout", tmp_path / "bin"
+    first = _launchers._publish_conveniences(root, out, _launchers.WINDOWS_BIN_LAUNCHERS)
+    again = _launchers._publish_conveniences(root, out, _launchers.WINDOWS_BIN_LAUNCHERS)
+    assert set(first) == set(again) == {out / name for name in _launchers.WINDOWS_BIN_LAUNCHERS}
