@@ -1,5 +1,6 @@
 """install.ps1 -Product liaq must leave the caller's shell and Hermes install alone."""
 from pathlib import Path
+import json
 import shutil
 import subprocess
 
@@ -64,9 +65,31 @@ def test_each_product_installs_from_its_own_repository(tmp_path, monkeypatch, pr
 
 
 def test_blank_liaq_home_uses_the_default(tmp_path, monkeypatch):
+    local = tmp_path / "AppData"
+    monkeypatch.setenv("LOCALAPPDATA", str(local))
     lines = _powershell(tmp_path, monkeypatch, (
         "$env:LIAQ_HOME = '   '\n"
         f"& '{INSTALLER}' -Product liaq -ShowResolvedPaths\n"
     ))
-    report = "".join(lines)
-    assert "\\\\Local\\\\liaq" in report, report
+    report = json.loads("\n".join(lines))
+    assert Path(report["hermes_home"]) == local / "liaq", report
+
+
+@pytest.mark.parametrize("value", ["", "   "])
+def test_a_blank_localappdata_gives_the_home_liaq_reads(tmp_path, monkeypatch, value):
+    lines = _powershell(tmp_path, monkeypatch, (
+        f". '{INSTALLER}' -Product liaq\n"
+        f"$env:USERPROFILE = '{tmp_path}'\n"
+        f"$env:LOCALAPPDATA = '{value}'\n"
+        "Write-Output \"home=$(Get-LiaqDefaultHome)\"\n"
+    ))
+    assert f"home={tmp_path / 'AppData' / 'Local' / 'liaq'}" in lines, lines
+
+
+@pytest.mark.parametrize("before", ["C:\\new;C:\\a", "C:\\NEW\\;C:\\a;C:\\new", "C:\\a"])
+def test_an_earlier_liaq_entry_moves_behind_the_others(tmp_path, monkeypatch, before):
+    lines = _powershell(tmp_path, monkeypatch, (
+        f". '{INSTALLER}' -Product liaq\n"
+        f"Write-Output (Move-PathEntryLast '{before}' 'C:\\new')\n"
+    ))
+    assert "C:\\a;C:\\new" in lines, lines

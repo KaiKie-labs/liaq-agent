@@ -197,6 +197,7 @@ class TestInstallShExecution:
         ("liaq", "Hermes Agent", False),
         ("hermes", "Hermes Agent", True),
         ("hermes", "Liaq Runtime", False),
+        ("liaq", "Something Else", False),
     ])
     def test_complete_stage_checks_each_products_identity(self, tmp_path, product, identity, ok):
         checkout = tmp_path / "checkout"
@@ -213,6 +214,15 @@ class TestInstallShExecution:
         checkout.mkdir()
         result = _install_sh(tmp_path, "--dir", str(checkout), "--stage", "complete")
         assert result.returncode == 0, result.stdout + result.stderr
+
+    def test_complete_stage_rejects_a_launcher_that_cannot_run(self, tmp_path):
+        launcher = tmp_path / "checkout" / ".hermes" / "bin" / "liaq"
+        launcher.parent.mkdir(parents=True)
+        launcher.write_text("#!/bin/sh\necho 'Liaq Runtime v1.0'\n")
+        launcher.chmod(0o644)
+        result = _install_sh(tmp_path, "--product", "liaq", "--dir", str(tmp_path / "checkout"),
+                             "--stage", "complete")
+        assert result.returncode != 0, result.stdout + result.stderr
 
     @pytest.mark.parametrize("ours", [True, False])
     def test_warns_when_the_command_starts_another_checkout(self, tmp_path, ours):
@@ -614,3 +624,15 @@ def test_liaq_convenience_is_recognized_on_republication(tmp_path):
     first = _launchers._publish_conveniences(root, out, _launchers.WINDOWS_BIN_LAUNCHERS)
     again = _launchers._publish_conveniences(root, out, _launchers.WINDOWS_BIN_LAUNCHERS)
     assert set(first) == set(again) == {out / name for name in _launchers.WINDOWS_BIN_LAUNCHERS}
+
+
+@pytest.mark.platforms("posix")
+def test_a_wrapper_around_liaq_stays_the_users(tmp_path):
+    from hermes_cli import _launchers
+
+    root, out = tmp_path / "checkout", tmp_path / "bin"
+    out.mkdir()
+    wrapper = f'#!/bin/sh\nexec timeout 30 {root}/.hermes/bin/liaq "$@"\n'
+    (out / "liaq").write_text(wrapper)
+    assert out / "liaq" not in _launchers._publish_conveniences(root, out, ("liaq",))
+    assert (out / "liaq").read_text() == wrapper

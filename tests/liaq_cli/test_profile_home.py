@@ -4,11 +4,12 @@ import os
 import shutil
 import subprocess
 import sys
+import tarfile
 from pathlib import Path
 
 import pytest
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 def _liaq(tmp_path, code, hermes_home=None, argv=("liaq",), extra_env=None):
@@ -62,10 +63,17 @@ def test_doctor_checks_the_selected_profile(tmp_path, argv, sticky):
     work = _profile(tmp_path / ".liaq", "work")
     if sticky:
         (tmp_path / ".liaq" / "active_profile").write_text(sticky + "\n")
-    # Stand in for the diagnostics themselves: only the routing is under test.
+    # Stub the diagnostics as liaq imports them, not before: doctor snapshots its home at import.
     code = (
-        "import os, liaq_cli.doctor\n"
-        "liaq_cli.doctor.run_doctor = lambda args: print('DOCTOR', os.environ['HERMES_HOME']) or 0\n"
+        "import builtins, sys\n"
+        "real = builtins.__import__\n"
+        "def hook(name, *args, **kwargs):\n"
+        "    module = real(name, *args, **kwargs)\n"
+        "    if name == 'liaq_cli.doctor':\n"
+        "        doctor = sys.modules[name]\n"
+        "        doctor.run_doctor = lambda args: print('DOCTOR', doctor.HERMES_HOME) or 0\n"
+        "    return module\n"
+        "builtins.__import__ = hook\n"
         "import liaq_cli.main"
     )
     result = _liaq(tmp_path, code, argv=argv)
@@ -134,3 +142,62 @@ def test_symlinked_profile_stays_selected(tmp_path):
 def test_blank_localappdata_never_gives_a_relative_home(tmp_path, value):
     home = _resolved_home(tmp_path, extra_env={"LOCALAPPDATA": value})
     assert home.is_absolute(), home
+
+
+@pytest.mark.platforms("posix")
+def test_a_liaq_home_spelled_with_variables_still_binds_the_profile(tmp_path):
+    work = _profile(tmp_path / ".liaq", "work")
+    result = _liaq(tmp_path, PRINT, argv=("liaq", "-p", "work"), extra_env={"LIAQ_HOME": "$HOME/.liaq"})
+    assert result.returncode == 0, result.stderr
+    home, token = result.stdout.splitlines()[-2:]
+    assert Path(home) == work and token.endswith(f"|{work}"), result.stdout
+
+
+@pytest.mark.parametrize("command", [("status",), ("pm", "--help")])
+def test_a_stale_session_stops_before_any_command_runs(tmp_path, command):
+    work = _profile(tmp_path / ".liaq", "work")
+    session = _session(tmp_path, work)
+    shutil.rmtree(work)
+    _profile(tmp_path / ".liaq", "work")
+    result = _liaq(tmp_path, "import liaq_cli.main", hermes_home=work, extra_env=session,
+                   argv=("liaq", *command))
+    assert result.returncode != 0 and "deleted or replaced" in result.stderr, result.stdout + result.stderr
+
+
+def test_a_tombstoned_profile_counts_as_deleted(tmp_path):
+    """``profile delete`` can leave the directory, id included, when files are still held open."""
+    work = _profile(tmp_path / ".liaq", "work")
+    session = _session(tmp_path, work)
+    (work.parent / ".deleted").mkdir()
+    (work.parent / ".deleted" / "work").write_text("")
+    result = _liaq(tmp_path, PRINT, hermes_home=work, extra_env=session)
+    assert result.returncode != 0 and "deleted or replaced" in result.stderr, result.stderr
+
+
+def test_an_incomplete_instance_id_is_replaced(tmp_path):
+    work = _profile(tmp_path / ".liaq", "work")
+    (work / ".instance-id").write_text("")
+    session = _session(tmp_path, work)
+    published = (work / ".instance-id").read_text()
+    assert published and session["LIAQ_PROFILE_INSTANCE"] == f"{published}|{work}"
+    assert [path.name for path in work.glob(".instance-id*")] == [".instance-id"]
+
+
+def test_copies_of_a_profile_do_not_inherit_its_instance_id(tmp_path, monkeypatch):
+    from hermes_cli import profiles
+
+    root = tmp_path / ".liaq"
+    work = _profile(root, "work")
+    (work / ".instance-id").write_text("source-id")
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.setenv("HERMES_HOME", str(root))
+
+    clone = profiles.create_profile("copy", clone_from="work", clone_all=True, no_alias=True)
+    assert not (clone / ".instance-id").exists()
+    archive = profiles.export_profile("work", str(tmp_path / "work"))
+    with tarfile.open(archive) as tar:
+        assert not [name for name in tar.getnames() if name.endswith(".instance-id")]
+    # An archive made by an older build still carries the id.
+    with tarfile.open(tmp_path / "old.tar.gz", "w:gz") as tar:
+        tar.add(work, arcname="old")
+    assert not (profiles.import_profile(str(tmp_path / "old.tar.gz")) / ".instance-id").exists()

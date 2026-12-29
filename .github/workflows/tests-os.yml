@@ -90,17 +90,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # One job: on 12 vCPU the whole lane takes ~3.4 min (two slices took ~2.5 min
-          # each, and every slice bills its own setup and rounded-up minute).
-          # 16 workers on 12 vCPU: with 12 the VM idles ~22% (files wait on child
-          # processes and sockets); 16 cut the test step 162 -> 139 s (median of 7 runs
-          # each), and 20 was no faster (3 runs).
+          # One job: every slice would bill its own setup. More workers than cores:
+          # these files mostly wait on child processes and sockets.
+          # The test step took ~22 min on macos-latest (run 52451985291).
           - name: macOS-only tests
             runner: macos-latest
             marker: macos
             workers: '6'
-          # 16 vCPU (16 workers, as on 32): the job takes ~4 min instead of ~3.2, still
-          # ~2 min ahead of the slowest required jobs, for half the price per minute.
+          # 4 vCPU; the test step took ~9 min (run 52451985291).
           # Not more workers than cores: these files spawn nested PowerShell trees, and
           # CPU-count parallelism already starves cold child startup before the
           # fixture's idle deadline.
@@ -351,15 +348,8 @@ jobs:
         uses: ./.github/actions/check-clean-worktree
 
   os-tests-win-arm64:
-    # One 16-core job (16 workers). Each of the two slices it replaced spent ~170 s
-    # of its ~330 s on checkout, native build deps and setup-pm, and GitHub bills
-    # every job's minutes rounded up: one job pays that setup, one runner queue and
-    # one rounding instead of two. Not 32 cores: the step is CPU-bound (32 workers on
-    # 16 cores doubled the summed file time), but at 32 cores
-    # test_install_ps1_pinned_git_extract.py alone (~115-130 s, one test) sets the
-    # step's length, so the job got ~90 s shorter for ~1.6x the price per run. Not 8
-    # cores: there test_failed_setup_never_runs_child_and_releases_handles
-    # (tests/hermes_cli/test_local_runtime_processes.py) failed in 2 of 7 runs.
+    # One 4 vCPU job (4 workers; the test step took ~11 min in run 52451985291).
+    # Not sliced: each slice would pay checkout, native build deps and setup-pm again.
     # Separated from os-tests so pull requests outside ARM64 paths skip it while
     # push, dispatch, and release runs still execute it.
     name: Windows-only tests (arm64)

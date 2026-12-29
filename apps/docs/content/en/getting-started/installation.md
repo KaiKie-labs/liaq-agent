@@ -97,13 +97,15 @@ iex (irm https://hermesagent.com/install.ps1) -Product liaq
 ```
 
 - Default data root: `%LOCALAPPDATA%\hermes` for Hermes, `%LOCALAPPDATA%\liaq` for
-  Liaq (`-HermesHome` overrides).
+  Liaq. `-HermesHome` changes where the installer puts its files; `liaq` does not read it,
+  so to use another data directory also set `LIAQ_HOME` to it.
 - The installer bootstraps its own pinned Git and uv; neither needs to be on PATH.
 - The `liaq` (or `hermes`) command is published to `%LOCALAPPDATA%\<product>\bin` and
   added to the User PATH, so it resolves in new PowerShell / CMD sessions.
 - Liaq uses `LIAQ_HOME`, else `%LOCALAPPDATA%\liaq` on Windows or `~/.liaq` elsewhere; it
-  ignores `HERMES_HOME`, so an existing Hermes install is left alone. Hermes uses
-  `HERMES_HOME` and falls back to `~/.hermes`.
+  ignores `HERMES_HOME`, so an existing Hermes install is left alone. On Windows, Hermes uses
+  `HERMES_HOME`, else `%LOCALAPPDATA%\hermes`, else `AppData\Local\hermes` in your user
+  folder when `LOCALAPPDATA` is unset.
 
 Updates and reruns preserve user configuration; use `liaq uninstall` / `hermes
 uninstall` (with `--full` to also erase data) to remove a Windows installation.

@@ -246,6 +246,16 @@ function Expand-ShortProfileRoot {
     return $Path
 }
 
+# liaq_cli/main.py's default home, blank or unset LOCALAPPDATA included.
+function Get-LiaqDefaultHome {
+    $base = "$env:LOCALAPPDATA".Trim()
+    if (-not $base) {
+        $userHome = if ($env:USERPROFILE) { $env:USERPROFILE } else { $HOME }
+        $base = Join-Path $userHome 'AppData\Local'
+    }
+    return (Join-Path $base 'liaq')
+}
+
 function ConvertTo-LongPath {
     param([string]$Path)
     if ([string]::IsNullOrWhiteSpace($Path)) { return $Path }
@@ -357,6 +367,7 @@ function Initialize-ResolvedPaths {
             # an existing Hermes install must not decide where liaq is set up.
             if ($Product -ceq 'liaq' -and "$env:LIAQ_HOME".Trim()) { "$env:LIAQ_HOME".Trim() }
             elseif ($Product -cne 'liaq' -and $env:HERMES_HOME) { $env:HERMES_HOME }
+            elseif ($Product -ceq 'liaq') { Get-LiaqDefaultHome }
             else { "$env:LOCALAPPDATA\$defaultProductRoot" }
         )
     }
@@ -1521,9 +1532,13 @@ function Set-LauncherUserPath([string]$binDir) {
     # last: an existing Hermes install keeps answering to `hermes`.
     $append = $Product -ceq 'liaq'
     $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
-    if ($userPath -notlike "*$binDir*") {
-        [Environment]::SetEnvironmentVariable("Path", (Join-PathEntry $userPath $binDir $append), "User")
-        Write-Ok "added $binDir to your user PATH (new shells pick it up)"
+    # An earlier liaq install may have put its bin in front: move it back.
+    $wanted = if ($append) { Move-PathEntryLast $userPath $binDir }
+              elseif ($userPath -notlike "*$binDir*") { Join-PathEntry $userPath $binDir $false }
+              else { $userPath }
+    if ($wanted -cne $userPath) {
+        [Environment]::SetEnvironmentVariable("Path", $wanted, "User")
+        Write-Ok "put $binDir on your user PATH (new shells pick it up)"
     }
     # The registry write only reaches shells started later. $env:Path is
     # process-wide, so prepending it here makes `hermes` resolve in the
@@ -1534,7 +1549,15 @@ function Set-LauncherUserPath([string]$binDir) {
     $sessionEntries = @($env:Path -split ';' | ForEach-Object { $_.TrimEnd('\') })
     $onPath = $sessionEntries -contains $binDir.TrimEnd('\')
     if ($null -eq $script:BinDirOnCallerPath) { $script:BinDirOnCallerPath = $onPath }
-    if (-not $onPath) { $env:Path = Join-PathEntry $env:Path $binDir $append }
+    if ($append) { $env:Path = Move-PathEntryLast $env:Path $binDir }
+    elseif (-not $onPath) { $env:Path = Join-PathEntry $env:Path $binDir $false }
+}
+
+# $PathList with exactly one $Entry, at the end.
+function Move-PathEntryLast([string]$PathList, [string]$Entry) {
+    $key = $Entry.TrimEnd('\')
+    $others = @($PathList -split ';' | Where-Object { $_ -and $_.TrimEnd('\') -ne $key })
+    return (($others + $Entry) -join ';')
 }
 
 # Add $Entry to the ;-separated $PathList, in front unless $Append.
@@ -1573,7 +1596,7 @@ function Stage-Config {
 # Earlier liaq installs could land in a Hermes home. Nothing there is moved or
 # deleted; say what liaq will not read so the user can copy it themselves.
 function Write-LiaqHomeNotices {
-    $runtimeHome = "$env:LOCALAPPDATA\liaq"
+    $runtimeHome = Get-LiaqDefaultHome
     if ("$env:LIAQ_HOME".Trim()) { $runtimeHome = "$env:LIAQ_HOME".Trim() }
     $runtimeKey = (ConvertTo-LongPath $runtimeHome).TrimEnd('\', '/')
     $installKey = "$HermesHome".TrimEnd('\', '/')

@@ -1225,6 +1225,7 @@ verify_product_launcher() {
     case "$version_out" in
         *"$PRODUCT_IDENTITY"*) : ;;
         *"$OTHER_IDENTITY"*) fail "${PRODUCT} --version reports $OTHER_IDENTITY identity; wrong entry point" products_build_failed ;;
+        *) fail "${PRODUCT} --version does not report $PRODUCT_IDENTITY; installation incomplete" products_build_failed ;;
     esac
 }
 
@@ -1348,7 +1349,8 @@ stage_complete() {
     fi
     # A full run must end with a working command. A stage-driven run may skip
     # `products`, but a launcher that is there must still be ours.
-    if [ "$INSTALL_LADDER" = true ] || [ -x "$INSTALL_DIR/.hermes/bin/${PRODUCT}" ]; then
+    local launcher="$INSTALL_DIR/.hermes/bin/${PRODUCT}"
+    if [ "$INSTALL_LADDER" = true ] || [ -e "$launcher" ] || [ -L "$launcher" ]; then
         verify_product_launcher
     fi
     warn_if_command_starts_another_checkout
