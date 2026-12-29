@@ -214,6 +214,21 @@ class TestInstallShExecution:
         result = _install_sh(tmp_path, "--dir", str(checkout), "--stage", "complete")
         assert result.returncode == 0, result.stdout + result.stderr
 
+    @pytest.mark.parametrize("ours", [True, False])
+    def test_warns_when_the_command_starts_another_checkout(self, tmp_path, ours):
+        checkout = tmp_path / "checkout"
+        launcher = checkout / ".hermes" / "bin" / "liaq"
+        launcher.parent.mkdir(parents=True)
+        launcher.write_text("#!/bin/sh\necho 'Liaq Runtime v1.0'\n")
+        launcher.chmod(0o755)
+        command = tmp_path / ".local" / "bin" / "liaq"
+        command.parent.mkdir(parents=True)
+        target = launcher if ours else tmp_path / "old" / ".hermes" / "bin" / "liaq"
+        command.write_text(f'#!/bin/sh\nexec {target} "$@"\n')
+        result = _install_sh(tmp_path, "--product", "liaq", "--dir", str(checkout), "--stage", "complete")
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert ("does not start this install" in result.stdout + result.stderr) is not ours
+
     def test_full_run_requires_the_launcher(self, tmp_path):
         checkout = tmp_path / "checkout"
         checkout.mkdir()

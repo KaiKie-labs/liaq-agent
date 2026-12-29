@@ -1208,6 +1208,15 @@ wire_shell_path() {
     esac
 }
 
+# A rerun that picked another checkout must not claim the old command starts it.
+warn_if_command_starts_another_checkout() {
+    local link="$HOME/.local/bin/$PRODUCT" exe="$INSTALL_DIR/.hermes/bin/$PRODUCT" real
+    [ -e "$link" ] && [ -e "$exe" ] && ! [ "$link" -ef "$exe" ] || return 0
+    real=$(cd "$INSTALL_DIR" && pwd -P) || return 0
+    grep -qF -e "$exe" -e "$real/.hermes/bin/$PRODUCT" "$link" 2>/dev/null \
+        || log_warn "$link does not start this install. Run $exe, or remove $link and rerun the installer."
+}
+
 # The launcher must exist, run, and be this product's entry point.
 verify_product_launcher() {
     local exe="$INSTALL_DIR/.hermes/bin/${PRODUCT}" version_out
@@ -1342,6 +1351,7 @@ stage_complete() {
     if [ "$INSTALL_LADDER" = true ] || [ -x "$INSTALL_DIR/.hermes/bin/${PRODUCT}" ]; then
         verify_product_launcher
     fi
+    warn_if_command_starts_another_checkout
     log_success "${PRODUCT_TITLE} Agent install complete. Run: ${PRODUCT}"
 }
 
