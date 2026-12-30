@@ -54,7 +54,7 @@ _CLONE_SUBDIR_FILES = ["memories/MEMORY.md", "memories/USER.md"]
 # Runtime files stripped after --clone-all. A post-copy step rather than an ignore filter
 # because they are created dynamically and may be absent at copy time.
 _CLONE_ALL_STRIP: list[str] = [
-    "gateway.pid", "gateway_state.json", "processes.json",
+    "gateway.pid", "gateway_state.json", "processes.json", ".instance-id",  # liaq runtime identity
     # Bot Desktop runtime identity: pid + create_time of the SOURCE's launcher, its DISPLAY/XAUTHORITY and
     # lease. Copied verbatim, `screen stop` on the clone would kill the source's X server. Browser user data
     # stays, but Chromium's process markers must not let the clone attach to the source's live browser.
@@ -2132,7 +2132,7 @@ def export_profile(name: str, output_path: str, extra_files: Optional[dict[str, 
         rel = Path(directory).relative_to(profile_dir).parts
         ignored.update(e for e in contents if profile_path_is_private((*rel, e)))
         if Path(directory) == profile_dir:
-            ignored |= PM_RUNTIME_ROOT_DIRS & set(contents)
+            ignored |= (PM_RUNTIME_ROOT_DIRS | {".instance-id"}) & set(contents)
         return ignored
 
     ignore = _default_export_ignore(profile_dir) if canon == "default" else _ignore_credentials

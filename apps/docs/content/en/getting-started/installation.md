@@ -97,12 +97,15 @@ iex (irm https://hermesagent.com/install.ps1) -Product liaq
 ```
 
 - Default data root: `%LOCALAPPDATA%\hermes` for Hermes, `%LOCALAPPDATA%\liaq` for
-  Liaq (`-HermesHome` overrides).
+  Liaq. `-HermesHome` changes where the installer puts its files; `liaq` does not read it,
+  so to use another data directory also set `LIAQ_HOME` to it.
 - The installer bootstraps its own pinned Git and uv; neither needs to be on PATH.
 - The `liaq` (or `hermes`) command is published to `%LOCALAPPDATA%\<product>\bin` and
   added to the User PATH, so it resolves in new PowerShell / CMD sessions.
-- Liaq honors `LIAQ_HOME` over `HERMES_HOME`, and falls back to `~/.liaq` when neither
-  is set; Hermes falls back to `~/.hermes`.
+- Liaq uses `LIAQ_HOME`, else `%LOCALAPPDATA%\liaq` on Windows or `~/.liaq` elsewhere; it
+  ignores `HERMES_HOME`, so an existing Hermes install is left alone. On Windows, Hermes uses
+  `HERMES_HOME`, else `%LOCALAPPDATA%\hermes`, else `AppData\Local\hermes` in your user
+  folder when `LOCALAPPDATA` is unset.
 
 Updates and reruns preserve user configuration; use `liaq uninstall` / `hermes
 uninstall` (with `--full` to also erase data) to remove a Windows installation.
@@ -145,12 +148,19 @@ docker run --rm -it \
   liaq-runtime:stage2
 ```
 
-Run the `liaq` command explicitly (Liaq resolves `LIAQ_HOME` > `HERMES_HOME`;
-the image sets `HERMES_HOME=/opt/data`, so mount the Liaq home there):
+Run the `liaq` command explicitly. Liaq ignores the image's `HERMES_HOME`, so set
+`LIAQ_HOME=/opt/data` to make it use the mounted directory (without it, Liaq uses
+`/opt/data/.liaq`).
+
+If you already ran the container without it, your settings, credentials and sessions
+are in `.liaq` inside the mounted directory. Keep them in use with
+`-e LIAQ_HOME=/opt/data/.liaq`, or back that directory up and copy its contents to the
+mounted directory before switching to `/opt/data`. The same applies with `--env-file`.
 
 ```bash
 docker run --rm -it \
   -v "$HOME/.liaq:/opt/data" \
+  -e LIAQ_HOME=/opt/data \
   liaq-runtime:stage2 liaq
 ```
 
@@ -161,6 +171,7 @@ image or pass them as build arguments:
 docker run --rm -it \
   -v "$HOME/.liaq:/opt/data" \
   --env-file .env \
+  -e LIAQ_HOME=/opt/data \
   liaq-runtime:stage2 liaq
 ```
 
@@ -196,9 +207,10 @@ app included, already has it. Where PM has no Chromium build (Android/Termux,
 musl Linux), Hermes uses a system `chromium` on `PATH` instead.
 Other optional tools use their feature-specific installation paths.
 
-A new install lands on the latest stable release, the channel `hermes update`
-follows from then on (see [Updating](./updating.md)). To install the tip of
-`main` instead, pass `--channel main` on POSIX or `-Channel main` on Windows
+A new Hermes install lands on the latest stable release, the channel `hermes update`
+follows from then on (see [Updating](./updating.md)). A Liaq install follows
+`main` unless you pass `--channel stable` on POSIX or `-Channel stable` on Windows. To install the tip of
+`main` with Hermes, pass `--channel main` on POSIX or `-Channel main` on Windows
 (or set `HERMES_INSTALL_CHANNEL=main` first, for the one-liners).
 
 To leave the browser tools out, pass `--skip-browser` on POSIX or `-SkipBrowser`

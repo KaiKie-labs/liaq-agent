@@ -20,7 +20,6 @@ set -u
 # hygiene can't break the locked sync the way it used to before pm owned it.
 export UV_NO_CONFIG=1
 
-REPO_URL="${HERMES_REPO_URL:-https://github.com/NousResearch/hermes-agent.git}"
 BRANCH="main"
 INSTALL_COMMIT=""
 # The update channel to install: stable (the latest published release, the default for the
@@ -30,12 +29,9 @@ CHANNEL="${HERMES_INSTALL_CHANNEL:-}"
 # default data directory, and help text.
 PRODUCT="${HERMES_INSTALL_PRODUCT:-hermes}"
 INSTALL_DIR="${HERMES_INSTALL_DIR:-}"
-# Default data directory for this product; may be overridden by LIAQ_HOME/HERMES_HOME.
-if [ "$PRODUCT" = liaq ]; then
-    HERMES_HOME="${LIAQ_HOME:-${HERMES_HOME:-$HOME/.liaq}}"
-else
-    HERMES_HOME="${HERMES_HOME:-$HOME/.hermes}"
-fi
+# --hermes-home; the default data directory is resolved after parsing, because
+# it depends on --product.
+HOME_FLAG=""
 STAGE=""
 WANT_MANIFEST=false
 JSON=false
@@ -67,7 +63,7 @@ while [ $# -gt 0 ]; do
                 --commit|-Commit) INSTALL_COMMIT="$2" ;;
                 --channel|-Channel) CHANNEL="$2" ;;
                 --dir) INSTALL_DIR="$2" ;;
-                --hermes-home|-HermesHome) HERMES_HOME="$2" ;;
+                --hermes-home|-HermesHome) HOME_FLAG="$2" ;;
                 --product|-Product) PRODUCT="$2" ;;
                 --stage|-Stage) STAGE="$2" ;;
             esac
@@ -93,6 +89,7 @@ while [ $# -gt 0 ]; do
             echo "  --channel       stable (default): the latest published release, then release"
             echo "                  to release. main: every commit. Also HERMES_INSTALL_CHANNEL;"
             echo "                  an explicit choice is saved like 'hermes update --set-channel'."
+            echo "                  liaq follows main unless stable is asked for."
             echo "  --product       hermes (default) or liaq: product to install. Controls branding,"
             echo "                  launcher name, and default data directory. Also HERMES_INSTALL_PRODUCT."
             echo "  --skip-browser  Do not install the browser (Chromium). Alias: --no-playwright."
@@ -121,6 +118,50 @@ case "$PRODUCT" in
     hermes|liaq) ;;
     *) printf -- '--product must be hermes or liaq, not %s\n' "$PRODUCT" >&2; exit 2 ;;
 esac
+
+# liaq reads LIAQ_HOME and never HERMES_HOME (liaq_cli/main.py), so an existing
+# Hermes install's HERMES_HOME must not decide where liaq is set up.
+if [ "$PRODUCT" = liaq ]; then
+    # Trimmed like liaq_cli/main.py, so a blank or padded value means the same there.
+    liaq_env="${LIAQ_HOME:-}"
+    liaq_env="${liaq_env#"${liaq_env%%[![:space:]]*}"}"
+    liaq_env="${liaq_env%"${liaq_env##*[![:space:]]}"}"
+    LIAQ_RUNTIME_HOME="${liaq_env:-$HOME/.liaq}"
+    LIAQ_PREVIOUS_HOME="${HERMES_HOME:-}"
+    HERMES_HOME="${HOME_FLAG:-$LIAQ_RUNTIME_HOME}"
+    # Stages change directory, so a relative or quoted "~" home must be made absolute now.
+    # $VAR and ${VAR} expand as liaq's own os.path.expandvars does; unset ones stay.
+    absolute_path() {
+        local rest="$1" path="" ref name pattern='\$(\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))'
+        while [[ "$rest" =~ $pattern ]]; do
+            ref="${BASH_REMATCH[0]}"
+            name="${BASH_REMATCH[2]}${BASH_REMATCH[3]}"
+            path="$path${rest%%"$ref"*}"
+            rest="${rest#*"$ref"}"
+            if [ -n "${!name+x}" ]; then path="$path${!name}"; else path="$path$ref"; fi
+        done
+        path="$path$rest"
+        case "$path" in
+            "~") printf '%s' "$HOME" ;;
+            "~/"*) printf '%s/%s' "$HOME" "${path#??}" ;;
+            /*) printf '%s' "$path" ;;
+            *) printf '%s/%s' "$PWD" "$path" ;;
+        esac
+    }
+    LIAQ_RUNTIME_HOME="$(absolute_path "$LIAQ_RUNTIME_HOME")"
+    HERMES_HOME="$(absolute_path "$HERMES_HOME")"
+    PRODUCT_TITLE="Liaq"
+    REPO_SLUG="KaiKie-labs/liaq-agent"
+    PRODUCT_IDENTITY="Liaq Runtime"
+    OTHER_IDENTITY="Hermes Agent"
+else
+    HERMES_HOME="${HOME_FLAG:-${HERMES_HOME:-$HOME/.hermes}}"
+    PRODUCT_TITLE="Hermes"
+    REPO_SLUG="NousResearch/hermes-agent"
+    PRODUCT_IDENTITY="Hermes Agent"
+    OTHER_IDENTITY="Liaq Runtime"
+fi
+REPO_URL="${HERMES_REPO_URL:-https://github.com/$REPO_SLUG.git}"
 
 INSTALL_DIR="${INSTALL_DIR:-$HERMES_HOME/${PRODUCT}-agent}"
 export HERMES_HOME
@@ -224,7 +265,11 @@ print_banner() {
     else
         printf '%s\n' "│             ☤ Hermes Agent Installer                    │"
     fi
-    printf '%s\n' "│              An open source AI agent by KaiKie.         │"
+    if [ "$PRODUCT" = liaq ]; then
+        printf '%s\n' "│              An open source AI agent by KaiKie.         │"
+    else
+        printf '%s\n' "│  An open source AI agent by Nous Research.              │"
+    fi
     printf '%s\n' "└─────────────────────────────────────────────────────────┘"
     printf '%s\n' "$C_NC"
 }
@@ -574,7 +619,7 @@ products_record() {
 stage_record() {
     case "$1" in
         prerequisites) echo "System prerequisites|runtime|false" ;;
-        repository)    echo "Download ${PRODUCT^} Agent|runtime|false" ;;
+        repository)    echo "Download ${PRODUCT_TITLE} Agent|runtime|false" ;;
         venv)          echo "Create Python environment|runtime|false" ;;
         python-deps)   echo "Install Python dependencies|runtime|false" ;;
         config)        echo "Prepare config and skills|configuration|false" ;;
@@ -730,11 +775,11 @@ is_official_repo() {
 latest_stable_release() {
     local tag
     tag="$(curl -fsSL --connect-timeout 5 --max-time 20 -H 'Accept: application/vnd.github+json' \
-        https://api.github.com/repos/NousResearch/hermes-agent/releases/latest 2>/dev/null \
+        "https://api.github.com/repos/$REPO_SLUG/releases/latest" 2>/dev/null \
         | sed -n 's/^[[:space:]]*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
     if ! valid_stable_tag "$tag"; then
         tag="$(curl -fsSI --connect-timeout 5 --max-time 20 \
-            https://github.com/NousResearch/hermes-agent/releases/latest 2>/dev/null \
+            "https://github.com/$REPO_SLUG/releases/latest" 2>/dev/null \
             | tr -d '\r' | sed -n 's#^[Ll]ocation:.*/releases/tag/\([^/]*\)$#\1#p' | tail -n 1)"
     fi
     if ! valid_stable_tag "$tag"; then
@@ -809,6 +854,10 @@ stage_repository() {
         # An explicit HERMES_REPO_URL names the source for reruns too, not
         # just the first clone.
         if [ -n "${HERMES_REPO_URL:-}" ]; then
+            git -C "$INSTALL_DIR" remote set-url origin "$REPO_URL" || fail "cannot point origin at $REPO_URL" git_fetch_failed
+        elif [ "$PRODUCT" = liaq ] && is_official_repo "$(git -C "$INSTALL_DIR" config --get remote.origin.url)"; then
+            # Earlier installs cloned upstream Hermes, which has no liaq command.
+            log_warn "this checkout followed NousResearch/hermes-agent; pointing origin at $REPO_URL"
             git -C "$INSTALL_DIR" remote set-url origin "$REPO_URL" || fail "cannot point origin at $REPO_URL" git_fetch_failed
         fi
         # No recorded choice: an official checkout tracks stable, as `hermes update` does.
@@ -1047,7 +1096,7 @@ stage_repository() {
             || log_warn "could not disable gc.writeCommitGraph in $INSTALL_DIR"
         git -C "$INSTALL_DIR" config fetch.writeCommitGraph false \
             || log_warn "could not disable fetch.writeCommitGraph in $INSTALL_DIR"
-        log_success "${PRODUCT^} Agent cloned"
+        log_success "${PRODUCT_TITLE} Agent cloned"
     fi
     if [ -n "$INSTALL_COMMIT" ] && [ "$pinned" = false ]; then
         # A rerun over an existing checkout pins here (a fresh clone pinned
@@ -1149,7 +1198,7 @@ append_shell_path() {
         return 0
     fi
     mkdir -p "$(dirname "$rc")"
-    printf '\n# ${PRODUCT^} Agent command\n%s\n' "$line" >> "$rc" || fail "cannot update PATH in $rc" filesystem_error
+    printf '\n# ${PRODUCT_TITLE} Agent command\n%s\n' "$line" >> "$rc" || fail "cannot update PATH in $rc" filesystem_error
     log_success "added ~/.local/bin to PATH in $rc"
 }
 
@@ -1181,6 +1230,27 @@ wire_shell_path() {
     esac
 }
 
+# A rerun that picked another checkout must not claim the old command starts it.
+warn_if_command_starts_another_checkout() {
+    local link="$HOME/.local/bin/$PRODUCT" exe="$INSTALL_DIR/.hermes/bin/$PRODUCT" real
+    { [ -e "$link" ] || [ -L "$link" ]; } && [ -e "$exe" ] && ! [ "$link" -ef "$exe" ] || return 0
+    real=$(cd "$INSTALL_DIR" && pwd -P) || return 0
+    grep -qF -e "$exe" -e "$real/.hermes/bin/$PRODUCT" "$link" 2>/dev/null \
+        || log_warn "$link does not start this install. Run $exe, or remove $link and rerun the installer."
+}
+
+# The launcher must exist, run, and be this product's entry point.
+verify_product_launcher() {
+    local exe="$INSTALL_DIR/.hermes/bin/${PRODUCT}" version_out
+    [ -x "$exe" ] || fail "${PRODUCT} executable not found at $exe; installation incomplete" products_build_failed
+    version_out="$("$exe" --version 2>&1)" || fail "${PRODUCT} --version failed; installation incomplete" products_build_failed
+    case "$version_out" in
+        *"$PRODUCT_IDENTITY"*) : ;;
+        *"$OTHER_IDENTITY"*) fail "${PRODUCT} --version reports $OTHER_IDENTITY identity; wrong entry point" products_build_failed ;;
+        *) fail "${PRODUCT} --version does not report $PRODUCT_IDENTITY; installation incomplete" products_build_failed ;;
+    esac
+}
+
 stage_products() {
     # The whole tail in one place, by calling the completion an update calls:
     # publish the commands, build the products (tui/web, plus the desktop app),
@@ -1209,6 +1279,20 @@ stage_desktop() {
     stage_products
 }
 
+# Earlier liaq installs could land in a Hermes home. Nothing there is moved or
+# deleted; say what liaq will not read so the user can copy it themselves.
+liaq_home_notices() {
+    local old
+    if [ "$HERMES_HOME" != "$LIAQ_RUNTIME_HOME" ]; then
+        log_warn "liaq reads its settings from $LIAQ_RUNTIME_HOME, not $HERMES_HOME; set LIAQ_HOME=$HERMES_HOME to use this directory"
+    fi
+    for old in "$HOME/.hermes" "${LIAQ_PREVIOUS_HOME:-}"; do
+        [ -n "$old" ] && [ "$old" != "$HERMES_HOME" ] && [ "$old" != "$LIAQ_RUNTIME_HOME" ] \
+            && [ -d "$old/liaq-agent" ] || continue
+        log_warn "an earlier Liaq checkout is in $old/liaq-agent; it was left untouched, and liaq does not read $old"
+    done
+}
+
 stage_config() {
     mkdir -p "$HERMES_HOME"/cron "$HERMES_HOME"/sessions "$HERMES_HOME"/logs \
         "$HERMES_HOME"/pairing "$HERMES_HOME"/hooks "$HERMES_HOME"/image_cache \
@@ -1221,6 +1305,7 @@ stage_config() {
         cp "$INSTALL_DIR/cli-config.yaml.example" "$HERMES_HOME/config.yaml"
     fi
     log_success "config prepared in $HERMES_HOME"
+    [ "$PRODUCT" != liaq ] || liaq_home_notices
 }
 
 # Interactive stages read the terminal, not stdin: under `curl | bash` stdin
@@ -1284,22 +1369,14 @@ stage_complete() {
         "$INSTALL_DIR/.hermes/bin/${PRODUCT}" update --set-channel "$CHANNEL" \
             || fail "could not save the $CHANNEL update channel" other
     fi
-    # Post-install verification: confirm the product executable exists and is runnable.
-    # This catches the failure mode where the installer reports success but the
-    # expected executable (e.g. `liaq`) is missing from the environment.
-    local bin_dir="$INSTALL_DIR/.hermes/bin"
-    local exe="$bin_dir/${PRODUCT}"
-    if [ ! -x "$exe" ]; then
-        fail "${PRODUCT} executable not found at $exe; installation incomplete" products_build_failed
+    # A full run must end with a working command. A stage-driven run may skip
+    # `products`, but a launcher that is there must still be ours.
+    local launcher="$INSTALL_DIR/.hermes/bin/${PRODUCT}"
+    if [ "$INSTALL_LADDER" = true ] || [ -e "$launcher" ] || [ -L "$launcher" ]; then
+        verify_product_launcher
     fi
-    # Verify the executable resolves to the Liaq entry point, not the upstream Hermes executable.
-    local version_out
-    version_out="$("$exe" --version 2>&1)" || fail "${PRODUCT} --version failed; installation incomplete" products_build_failed
-    case "$version_out" in
-        *"${PRODUCT^} Runtime"*) : ;;  # expected product identity
-        *"Hermes Agent"*) fail "${PRODUCT} --version reports Hermes Agent identity; wrong entry point" products_build_failed ;;
-    esac
-    log_success "${PRODUCT^} Agent install complete. Run: ${PRODUCT}"
+    warn_if_command_starts_another_checkout
+    log_success "${PRODUCT_TITLE} Agent install complete. Run: ${PRODUCT}"
 }
 
 print_path_reload_hint() {

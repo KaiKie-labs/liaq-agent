@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Optional
 
 from hermes_cli._subprocess_compat import NO_LAZY_FETCH_ENV, noninteractive_git_env, windows_hide_flags
+from hermes_cli.source_releases import _GITHUB_ORIGIN, LIAQ_REPOSITORY
 from hermes_cli.update_cmd_common import _record_stop
 
 logger = logging.getLogger("hermes_cli.update_cmd")  # log-record parity with the origin module
@@ -286,6 +287,11 @@ def _get_origin_url(git_cmd: list[str], cwd: Path) -> Optional[str]:
     return _git_stdout(git_cmd, ["remote", "get-url", "origin"], cwd)
 
 
+def _is_liaq_origin(origin_url: Optional[str]) -> bool:
+    match = _GITHUB_ORIGIN.fullmatch(origin_url or "")
+    return bool(match) and match[1].lower() == LIAQ_REPOSITORY.lower()
+
+
 def _is_fork(origin_url: Optional[str]) -> bool:
     """Check if the origin remote points to a fork (not the official repo)."""
     if not origin_url:
@@ -392,6 +398,10 @@ def _sync_with_upstream_if_needed(git_cmd: list[str], cwd: Path, *, assume_yes: 
     from hermes_cli.update_cmd import _count_commits_between, _has_upstream_remote, _no_prompt_git_kwargs, _should_skip_upstream_prompt
     from hermes_cli.update_cmd_check import tracking_refspec
     from hermes_cli.update_custody import run_git
+    # A liaq checkout is not a Hermes fork to keep in step: merging upstream
+    # into it (and pushing) would replace the product. origin is its source.
+    if _is_liaq_origin(_get_origin_url(git_cmd, cwd)):
+        return True
     if not _has_upstream_remote(git_cmd, cwd) and (
         _should_skip_upstream_prompt() or not _offer_upstream_remote(git_cmd, cwd, assume_yes=assume_yes, input_fn=input_fn)
     ):

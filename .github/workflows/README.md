@@ -156,11 +156,11 @@ starts no `workflow_run` workflow when it completes. This is why:
 CI jobs measured when right-sizing, a halving of the cores was kept only where the job got
 less than 15% slower (a second halving, 16 → 8, was tried only for jobs under 10% at the
 first); `catalog-tests` and `docs-site-checks` moved anyway (each added under a minute).
-The only GitHub-hosted
-labels are the org-created Windows arm64 larger runners (`windows-latest-8-core-arm`,
-`windows-latest-16-core-arm`, `windows-latest-32-arm-core`): Blacksmith has no Windows arm64
-runners. The arm64 OS tests run on 16 cores and the arm64 PM bundle on 8: most of their time
-is setup or a native build that does not scale with cores.
+Many jobs, including the `ci.yaml` lanes (Python tests, OS tests, lint, Nix), run on
+standard GitHub-hosted runners instead: `ubuntu-24.04`, `windows-2025`, `windows-11-arm`
+and `macos-latest`. `runs-on` in each workflow is authoritative. Size test workers for the
+standard runner (4 vCPU on Linux and Windows). The release pipeline still names the
+org-created `windows-latest-*-arm*` larger runners.
 No workflow runs on Intel macOS. Jobs that only run `docker buildx imagetools`
 (manifest lists, alias promotion) set up buildx with `docker/setup-buildx-action`
 and `driver: docker`, never `useblacksmith/setup-docker-builder`: its no-`cache-key`
