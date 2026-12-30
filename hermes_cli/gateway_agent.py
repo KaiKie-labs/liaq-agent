@@ -118,6 +118,7 @@ class GatewayAgent:
                  connection_update_callback=None,
                  reasoning_callback=None, thinking_callback=None, tool_progress_callback=None,
                  tool_start_callback=None, tool_complete_callback=None, stream_delta_callback=None,
+                 reply_before_card_callback=None,
                  tool_gen_callback=None, notice_callback=None, notice_clear_callback=None,
                  reaction_callback=None, interim_assistant_callback=None, connection=None,
                  push_reasoning=False, model_confirm_callback=None, modal_withdraw_callback=None,
@@ -149,6 +150,7 @@ class GatewayAgent:
         self.tool_start_callback = tool_start_callback
         self.tool_complete_callback = tool_complete_callback
         self.stream_delta_callback = stream_delta_callback
+        self.reply_before_card_callback = reply_before_card_callback
         self.tool_gen_callback = tool_gen_callback
         self.notice_callback = notice_callback
         self.notice_clear_callback = notice_clear_callback
@@ -865,6 +867,7 @@ class GatewayAgent:
             if self._owns(turn):
                 self._generation_done()
         if isinstance(outcome, Exception) and self._owns(turn):
+            self._flush_streamed_reply()
             return self._failed(history, user_message, str(outcome) or DISCONNECTED,
                                 failure_reason="gateway_connection")
         result = self._result(history, user_message, outcome, turn) if self._owns(turn) else None
@@ -872,7 +875,18 @@ class GatewayAgent:
             return self._failed(history, user_message, "A later turn took over this terminal.")
         if turn.gapped:
             self._paint_owed(turn, result, outcome, stream_callback)
+        self._flush_streamed_reply()
         return result
+
+    def _flush_streamed_reply(self) -> None:
+        """Flush a streamed reply's buffered tail; a paint error must never discard the turn result."""
+        if self.stream_delta_callback is None:
+            return
+        try:
+            if self.reply_before_card_callback is not None:
+                self.reply_before_card_callback()
+        except Exception:
+            logger.debug("reply flush at turn end failed", exc_info=True)
 
     def _drain_stale(self):
         """Frames left from an earlier turn of this viewer (a late settlement) are not this turn's. A
@@ -974,6 +988,8 @@ class GatewayAgent:
                 self._generation = params["execution_generation"]
                 self._state().execution_generation = params["execution_generation"]
             if kind == "message.complete":
+                if not turn.gapped:
+                    self._flush_streamed_reply()
                 return payload
             if kind == "session.replay_gap":
                 outcome = self._recover(turn)
