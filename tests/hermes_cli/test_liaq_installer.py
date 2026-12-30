@@ -162,7 +162,7 @@ class TestInstallShExecution:
     """Behaviour of install.sh, run for real against throwaway homes."""
 
     @pytest.mark.parametrize("product,shown,absent", [
-        ("liaq", ("Liaq Runtime Installer", "built by KaiKie"), ("Nous Research", "Now Research")),
+        ("liaq", ("Liaq Installer", "by KaiKie"), ("Nous Research", "Now Research")),
         ("hermes", ("Hermes Agent Installer", "by Nous Research"), ("Liaq", "KaiKie")),
     ])
     def test_banner(self, tmp_path, product, shown, absent):
@@ -183,6 +183,17 @@ class TestInstallShExecution:
                              extra_env={"LIAQ_HOME": value.format(home=tmp_path)})
         assert result.returncode == 0, result.stdout + result.stderr
         assert (tmp_path / expected / ".env").is_file()
+
+    @pytest.mark.parametrize("value", ["relative", "~/relative"])
+    def test_liaq_home_is_made_absolute(self, value):
+        home = "/home/someone"
+        result = subprocess.run(
+            [BASH, "-c", '. scripts/install.sh --product liaq --manifest >/dev/null; printf %s "$INSTALL_DIR"'],
+            capture_output=True, text=True, cwd=REPO_ROOT, check=False,
+            env={"PATH": os.environ["PATH"], "HOME": home, "LIAQ_HOME": value},
+        )
+        base = home if value.startswith("~") else str(REPO_ROOT)
+        assert result.stdout == f"{base}/relative/liaq-agent", result.stdout + result.stderr
 
     @pytest.mark.parametrize("active", [True, False])
     def test_earlier_checkout_notice_skips_the_active_home(self, tmp_path, active):
@@ -238,6 +249,11 @@ class TestInstallShExecution:
         result = _install_sh(tmp_path, "--product", "liaq", "--dir", str(checkout), "--stage", "complete")
         assert result.returncode == 0, result.stdout + result.stderr
         assert ("does not start this install" in result.stdout + result.stderr) is not ours
+        # A link into a deleted checkout starts nothing: that needs saying too.
+        command.unlink()
+        command.symlink_to(tmp_path / "deleted" / "liaq")
+        result = _install_sh(tmp_path, "--product", "liaq", "--dir", str(checkout), "--stage", "complete")
+        assert "does not start this install" in result.stdout + result.stderr
 
     def test_full_run_requires_the_launcher(self, tmp_path):
         checkout = tmp_path / "checkout"
@@ -299,6 +315,8 @@ class TestInstallShRepository:
         _git("remote", "set-url", "origin", _HERMES_URL, cwd=checkout)
         result = _install_sh(offline_github, "--product", "liaq", "--dir", str(checkout),
                              "--channel", "main", "--stage", "repository")
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert (checkout / "PRODUCT").read_text() == "liaq"
         origin = subprocess.run(["git", "-C", str(checkout), "config", "--get", "remote.origin.url"],
                                 capture_output=True, text=True, check=True).stdout.strip()
         assert origin == _LIAQ_URL, result.stdout + result.stderr
@@ -332,6 +350,22 @@ class TestLiaqUpdateSource:
         assert source_repository() == "KaiKie-labs/liaq-agent"
         monkeypatch.delenv("_LIAQ_COMMAND")
         assert source_repository() == "NousResearch/hermes-agent"
+
+    def test_passive_check_of_a_mirror_asks_the_products_repository(self, monkeypatch, tmp_path):
+        from hermes_cli import source_check
+
+        monkeypatch.setenv("_LIAQ_COMMAND", "1")
+        asked = []
+
+        def resolve(channel, *args, repository=None, **kwargs):
+            asked.append(repository)
+            raise OSError("offline")
+
+        monkeypatch.setattr(source_check, "resolve_source_target", resolve)
+        mirror = source_check._Checkout(tmp_path, "git", None, "a" * 40, "main",
+                                        "https://mirror.invalid/x.git", None, False)
+        source_check._resolve_channel({}, "stable", mirror)
+        assert asked == ["KaiKie-labs/liaq-agent"]
 
     def test_liaq_origin_is_not_synced_with_upstream(self, monkeypatch, tmp_path):
         from hermes_cli import update_cmd_git
@@ -636,3 +670,8 @@ def test_a_wrapper_around_liaq_stays_the_users(tmp_path):
     (out / "liaq").write_text(wrapper)
     assert out / "liaq" not in _launchers._publish_conveniences(root, out, ("liaq",))
     assert (out / "liaq").read_text() == wrapper
+    # A `hermes` command the user pointed at liaq is theirs as well.
+    alias = f'#!/bin/sh\nexec {root}/.hermes/bin/liaq "$@"\n'
+    (out / "hermes").write_text(alias)
+    assert out / "hermes" not in _launchers._publish_conveniences(root, out, ("hermes",))
+    assert (out / "hermes").read_text() == alias

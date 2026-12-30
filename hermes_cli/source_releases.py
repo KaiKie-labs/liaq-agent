@@ -40,6 +40,11 @@ def source_repository(git_cmd=None, cwd=None) -> str:
         match = _GITHUB_ORIGIN.fullmatch(result.stdout.strip())
         if result.returncode == 0 and match:
             return match[1]
+    return default_repository()
+
+
+def default_repository() -> str:
+    """The running product's repository, for a checkout whose origin names none."""
     return LIAQ_REPOSITORY if is_liaq() else OFFICIAL_REPOSITORY
 
 

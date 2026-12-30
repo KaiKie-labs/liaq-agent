@@ -207,9 +207,10 @@ app included, already has it. Where PM has no Chromium build (Android/Termux,
 musl Linux), Hermes uses a system `chromium` on `PATH` instead.
 Other optional tools use their feature-specific installation paths.
 
-A new install lands on the latest stable release, the channel `hermes update`
-follows from then on (see [Updating](./updating.md)). To install the tip of
-`main` instead, pass `--channel main` on POSIX or `-Channel main` on Windows
+A new Hermes install lands on the latest stable release, the channel `hermes update`
+follows from then on (see [Updating](./updating.md)). A Liaq install follows
+`main` unless you pass `--channel stable`. To install the tip of
+`main` with Hermes, pass `--channel main` on POSIX or `-Channel main` on Windows
 (or set `HERMES_INSTALL_CHANNEL=main` first, for the one-liners).
 
 To leave the browser tools out, pass `--skip-browser` on POSIX or `-SkipBrowser`

@@ -89,6 +89,7 @@ while [ $# -gt 0 ]; do
             echo "  --channel       stable (default): the latest published release, then release"
             echo "                  to release. main: every commit. Also HERMES_INSTALL_CHANNEL;"
             echo "                  an explicit choice is saved like 'hermes update --set-channel'."
+            echo "                  liaq follows main unless stable is asked for."
             echo "  --product       hermes (default) or liaq: product to install. Controls branding,"
             echo "                  launcher name, and default data directory. Also HERMES_INSTALL_PRODUCT."
             echo "  --skip-browser  Do not install the browser (Chromium). Alias: --no-playwright."
@@ -128,6 +129,17 @@ if [ "$PRODUCT" = liaq ]; then
     LIAQ_RUNTIME_HOME="${liaq_env:-$HOME/.liaq}"
     LIAQ_PREVIOUS_HOME="${HERMES_HOME:-}"
     HERMES_HOME="${HOME_FLAG:-$LIAQ_RUNTIME_HOME}"
+    # Stages change directory, so a relative or quoted "~" home must be made absolute now.
+    absolute_path() {
+        case "$1" in
+            "~") printf '%s' "$HOME" ;;
+            "~/"*) printf '%s/%s' "$HOME" "${1#??}" ;;
+            /*) printf '%s' "$1" ;;
+            *) printf '%s/%s' "$PWD" "$1" ;;
+        esac
+    }
+    LIAQ_RUNTIME_HOME="$(absolute_path "$LIAQ_RUNTIME_HOME")"
+    HERMES_HOME="$(absolute_path "$HERMES_HOME")"
     PRODUCT_TITLE="Liaq"
     REPO_SLUG="KaiKie-labs/liaq-agent"
     PRODUCT_IDENTITY="Liaq Runtime"
@@ -1211,7 +1223,7 @@ wire_shell_path() {
 # A rerun that picked another checkout must not claim the old command starts it.
 warn_if_command_starts_another_checkout() {
     local link="$HOME/.local/bin/$PRODUCT" exe="$INSTALL_DIR/.hermes/bin/$PRODUCT" real
-    [ -e "$link" ] && [ -e "$exe" ] && ! [ "$link" -ef "$exe" ] || return 0
+    { [ -e "$link" ] || [ -L "$link" ]; } && [ -e "$exe" ] && ! [ "$link" -ef "$exe" ] || return 0
     real=$(cd "$INSTALL_DIR" && pwd -P) || return 0
     grep -qF -e "$exe" -e "$real/.hermes/bin/$PRODUCT" "$link" 2>/dev/null \
         || log_warn "$link does not start this install. Run $exe, or remove $link and rerun the installer."

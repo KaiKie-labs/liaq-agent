@@ -25,7 +25,8 @@
 #   -Verbose              stream every child command's output (the default
 #                         with redirected output and in CI)
 #   -Channel stable|main  stable (default): the latest published release, then
-#                         release to release; main: every commit. Also
+#                         release to release; main: every commit. liaq follows
+#                         main unless stable is asked for. Also
 #                         $env:HERMES_INSTALL_CHANNEL (the only way under
 #                         `irm | iex`); an explicit choice is saved like
 #                         `hermes update --set-channel`
@@ -370,6 +371,10 @@ function Initialize-ResolvedPaths {
             elseif ($Product -ceq 'liaq') { Get-LiaqDefaultHome }
             else { "$env:LOCALAPPDATA\$defaultProductRoot" }
         )
+    }
+    # Stages change directory, so make a relative or "~" liaq home absolute now.
+    if ($Product -ceq 'liaq') {
+        $resolvedHome = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($resolvedHome)
     }
     $resolvedDir = if ($script:BoundParams.ContainsKey('InstallDir')) {
         ConvertTo-LongPath $InstallDir

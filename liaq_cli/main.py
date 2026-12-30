@@ -68,6 +68,7 @@ _INSTANCE_ENV = "LIAQ_PROFILE_INSTANCE"
 
 def _instance_id(home: str) -> str:
     try:
+        home = os.path.expanduser(os.path.expandvars(home))
         return (Path(home) / _INSTANCE_FILE).read_text(encoding="utf-8").strip()
     except OSError:
         return ""
@@ -111,36 +112,47 @@ def _is_deleted(home: str) -> bool:
 # The one inherited HERMES_HOME that is Liaq's own: a named profile under the
 # Liaq home. A session running in a profile hands it to the liaq commands it
 # spawns; resetting it to the root would move them to another profile's data.
-def _select_home() -> tuple[str, str, bool]:
-    """Set HERMES_HOME; return (liaq home, inherited home, inherited profile was replaced)."""
+def _select_home() -> tuple[str, str, str]:
+    """Set HERMES_HOME; return (liaq home, inherited home, instance id this session bound to it)."""
     liaq_home = _liaq_home()
     inherited = os.environ.get("HERMES_HOME", "").strip()
     bound_id, _, bound_home = os.environ.get(_INSTANCE_ENV, "").partition("|")
     keep = bool(inherited) and _is_liaq_profile(inherited, liaq_home)
-    replaced = bool(
-        keep and bound_home and _path_key(bound_home) == _path_key(inherited)
-        and (_instance_id(inherited) != bound_id or _is_deleted(inherited))
-    )
-    if not keep or replaced:
+    if not (keep and bound_home and _path_key(bound_home) == _path_key(inherited)):
+        bound_id = ""
+    if not keep or _was_replaced(inherited, bound_id):
         os.environ["HERMES_HOME"] = liaq_home
-    return liaq_home, inherited, replaced
+    return liaq_home, inherited, bound_id
 
 
-_selected = _select_home()
-# -p/--profile is a fresh selection. Anything else stops before the shared import,
-# which runs some commands (``pm``) itself and never returns.
-if _selected[2]:
+def _was_replaced(home: str, bound_id: str) -> bool:
+    return bool(bound_id) and (_instance_id(home) != bound_id or _is_deleted(home))
+
+
+def _stop_if_replaced(home: str, bound_id: str) -> None:
+    """-p/--profile is a fresh selection; anything else must not move to a replacement."""
+    if not _was_replaced(home, bound_id):
+        return
     from hermes_cli._parser import scan_profile_flag
 
-    if scan_profile_flag(sys.argv[1:])[0] is None:
+    if scan_profile_flag(_ARGV)[0] is None:
         sys.exit(
-            f"liaq: the profile this session started in ({_selected[1]}) was deleted or replaced. "
+            f"liaq: the profile this session started in ({home}) was deleted or replaced. "
             "Choose a profile with -p <name> (-p default for the main one), or start a new session."
         )
+
+
+# The shared import strips -p/--profile from sys.argv, so keep what was asked.
+_ARGV = sys.argv[1:]
+_selected = _select_home()
+# Stop before the shared import, which runs some commands (``pm``) itself and never returns.
+_stop_if_replaced(_selected[1], _selected[2])
 # Importing the shared implementation applies -p/--profile and the saved active
 # profile to HERMES_HOME, so it has to come before any subcommand handled here.
 from hermes_cli.main import main
 
+# The profile may have been recreated while that import ran.
+_stop_if_replaced(_selected[1], _selected[2])
 _bind_profile_instance(os.environ["HERMES_HOME"], _selected[0])
 
 # Handle liaq-specific subcommands before delegating

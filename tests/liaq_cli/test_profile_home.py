@@ -201,3 +201,32 @@ def test_copies_of_a_profile_do_not_inherit_its_instance_id(tmp_path, monkeypatc
     with tarfile.open(tmp_path / "old.tar.gz", "w:gz") as tar:
         tar.add(work, arcname="old")
     assert not (profiles.import_profile(str(tmp_path / "old.tar.gz")) / ".instance-id").exists()
+
+
+@pytest.mark.platforms("posix")
+def test_an_inherited_profile_spelled_with_variables_is_not_stale(tmp_path):
+    work = _profile(tmp_path / ".liaq", "work")
+    session = _session(tmp_path, work)
+    session["LIAQ_PROFILE_INSTANCE"] = session["LIAQ_PROFILE_INSTANCE"].split("|")[0] + f"|{work}"
+    result = _liaq(tmp_path, PRINT, hermes_home="$HOME/.liaq/profiles/work", extra_env=session)
+    assert result.returncode == 0, result.stderr
+
+
+def test_a_profile_recreated_during_startup_is_not_adopted(tmp_path):
+    work = _profile(tmp_path / ".liaq", "work")
+    session = _session(tmp_path, work)
+    code = (
+        "import builtins, shutil\n"
+        "from pathlib import Path\n"
+        "real = builtins.__import__\n"
+        "def hook(name, *args, **kwargs):\n"
+        "    module = real(name, *args, **kwargs)\n"
+        "    if name == 'hermes_cli.main':\n"
+        "        builtins.__import__ = real\n"
+        f"        shutil.rmtree({str(work)!r}); Path({str(work)!r}).mkdir()\n"
+        "    return module\n"
+        "builtins.__import__ = hook\n"
+        "import liaq_cli.main"
+    )
+    result = _liaq(tmp_path, code, hermes_home=work, extra_env=session)
+    assert result.returncode != 0 and "deleted or replaced" in result.stderr, result.stderr
