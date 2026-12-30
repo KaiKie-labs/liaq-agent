@@ -1531,14 +1531,15 @@ function Set-LauncherUserPath([string]$binDir) {
     # liaq's bin also holds a `hermes` launcher for its own checkout, so it goes
     # last: an existing Hermes install keeps answering to `hermes`.
     $append = $Product -ceq 'liaq'
-    $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
-    # An earlier liaq install may have put its bin in front: move it back.
-    $wanted = if ($append) { Move-PathEntryLast $userPath $binDir }
-              elseif ($userPath -notlike "*$binDir*") { Join-PathEntry $userPath $binDir $false }
-              else { $userPath }
-    if ($wanted -cne $userPath) {
-        [Environment]::SetEnvironmentVariable("Path", $wanted, "User")
-        Write-Ok "put $binDir on your user PATH (new shells pick it up)"
+    if ($append) {
+        # An earlier liaq install may have put its bin in front: move it back.
+        if (Move-UserPathEntryLast $binDir) { Write-Ok "put $binDir on your user PATH (new shells pick it up)" }
+    } else {
+        $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+        if ($userPath -notlike "*$binDir*") {
+            [Environment]::SetEnvironmentVariable("Path", (Join-PathEntry $userPath $binDir $false), "User")
+            Write-Ok "added $binDir to your user PATH (new shells pick it up)"
+        }
     }
     # The registry write only reaches shells started later. $env:Path is
     # process-wide, so prepending it here makes `hermes` resolve in the
@@ -1553,11 +1554,46 @@ function Set-LauncherUserPath([string]$binDir) {
     elseif (-not $onPath) { $env:Path = Join-PathEntry $env:Path $binDir $false }
 }
 
-# $PathList with exactly one $Entry, at the end.
+# The HKCU key that holds the user environment; the tests point it elsewhere.
+function Get-UserEnvironmentKey { 'Environment' }
+
+# Move-PathEntryLast on the stored User PATH. [Environment] would hand back every
+# %VARIABLE% expanded and freeze it on write, so read and write the raw value and
+# keep its registry type. Returns whether anything changed.
+function Move-UserPathEntryLast([string]$Entry) {
+    $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey((Get-UserEnvironmentKey))
+    try {
+        $stored = [string]$key.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+        $wanted = Move-PathEntryLast $stored $Entry
+        if ($wanted -ceq $stored) { return $false }
+        $kind = if ($key.GetValueNames() -contains 'Path') { $key.GetValueKind('Path') }
+                else { [Microsoft.Win32.RegistryValueKind]::ExpandString }
+        $key.SetValue('Path', $wanted, $kind)
+    } finally { $key.Dispose() }
+    Send-EnvironmentChange
+    return $true
+}
+
+# A direct registry write is silent. Removing an absent user variable through .NET
+# broadcasts the change to Explorer, so new terminals see it.
+function Send-EnvironmentChange {
+    [Environment]::SetEnvironmentVariable('LIAQ_PATH_REFRESH', [NullString]::Value, 'User')
+}
+
+# $PathList with exactly one $Entry, at the end. Other items keep their text and
+# order; a copy of $Entry spelled with %VARIABLES% keeps that spelling.
 function Move-PathEntryLast([string]$PathList, [string]$Entry) {
-    $key = $Entry.TrimEnd('\')
-    $others = @($PathList -split ';' | Where-Object { $_ -and $_.TrimEnd('\') -ne $key })
-    return (($others + $Entry) -join ';')
+    $wanted = $Entry.TrimEnd('\')
+    $own = $Entry
+    $others = @()
+    foreach ($item in ($PathList -split ';')) {
+        $seen = [Environment]::ExpandEnvironmentVariables($item.Trim().Trim('"')).TrimEnd('\')
+        if ($seen -ne $wanted) { $others += $item }
+        elseif ($item.Contains('%')) { $own = $item }
+    }
+    $head = ($others -join ';').TrimEnd(';')
+    if (-not $head) { return $own }
+    return "$head;$own"
 }
 
 # Add $Entry to the ;-separated $PathList, in front unless $Append.
