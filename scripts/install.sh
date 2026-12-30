@@ -130,12 +130,22 @@ if [ "$PRODUCT" = liaq ]; then
     LIAQ_PREVIOUS_HOME="${HERMES_HOME:-}"
     HERMES_HOME="${HOME_FLAG:-$LIAQ_RUNTIME_HOME}"
     # Stages change directory, so a relative or quoted "~" home must be made absolute now.
+    # $VAR and ${VAR} expand as liaq's own os.path.expandvars does; unset ones stay.
     absolute_path() {
-        case "$1" in
+        local rest="$1" path="" ref name pattern='\$(\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))'
+        while [[ "$rest" =~ $pattern ]]; do
+            ref="${BASH_REMATCH[0]}"
+            name="${BASH_REMATCH[2]}${BASH_REMATCH[3]}"
+            path="$path${rest%%"$ref"*}"
+            rest="${rest#*"$ref"}"
+            if [ -n "${!name+x}" ]; then path="$path${!name}"; else path="$path$ref"; fi
+        done
+        path="$path$rest"
+        case "$path" in
             "~") printf '%s' "$HOME" ;;
-            "~/"*) printf '%s/%s' "$HOME" "${1#??}" ;;
-            /*) printf '%s' "$1" ;;
-            *) printf '%s/%s' "$PWD" "$1" ;;
+            "~/"*) printf '%s/%s' "$HOME" "${path#??}" ;;
+            /*) printf '%s' "$path" ;;
+            *) printf '%s/%s' "$PWD" "$path" ;;
         esac
     }
     LIAQ_RUNTIME_HOME="$(absolute_path "$LIAQ_RUNTIME_HOME")"

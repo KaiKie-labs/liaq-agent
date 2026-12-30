@@ -479,7 +479,7 @@ def _update_refuses(co: _Checkout, target: str, home: Path) -> bool:
         return -1 if result is None else result.returncode
 
     def remote(sha: str) -> Optional[bool]:
-        return _github_predates_runtime(co.repository or OFFICIAL_REPOSITORY, sha,
+        return _github_predates_runtime(co.repository or default_repository(), sha,
                                         home / "source-checks" / "release-runtime.json")
     return would_refuse(co.root, target, home, git=git, remote=remote, read=lambda args: _stdout(run(args)))
 

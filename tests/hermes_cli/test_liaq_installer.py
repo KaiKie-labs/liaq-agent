@@ -184,7 +184,7 @@ class TestInstallShExecution:
         assert result.returncode == 0, result.stdout + result.stderr
         assert (tmp_path / expected / ".env").is_file()
 
-    @pytest.mark.parametrize("value", ["relative", "~/relative"])
+    @pytest.mark.parametrize("value", ["relative", "~/relative", "$HOME/relative", "${HOME}/relative"])
     def test_liaq_home_is_made_absolute(self, value):
         home = "/home/someone"
         result = subprocess.run(
@@ -192,7 +192,7 @@ class TestInstallShExecution:
             capture_output=True, text=True, cwd=REPO_ROOT, check=False,
             env={"PATH": os.environ["PATH"], "HOME": home, "LIAQ_HOME": value},
         )
-        base = home if value.startswith("~") else str(REPO_ROOT)
+        base = str(REPO_ROOT) if value == "relative" else home
         assert result.stdout == f"{base}/relative/liaq-agent", result.stdout + result.stderr
 
     @pytest.mark.parametrize("active", [True, False])
@@ -365,7 +365,14 @@ class TestLiaqUpdateSource:
         mirror = source_check._Checkout(tmp_path, "git", None, "a" * 40, "main",
                                         "https://mirror.invalid/x.git", None, False)
         source_check._resolve_channel({}, "stable", mirror)
-        assert asked == ["KaiKie-labs/liaq-agent"]
+        from hermes_cli import update_downgrade_guard
+
+        monkeypatch.setattr(update_downgrade_guard, "would_refuse",
+                            lambda root, target, home, *, remote, **kwargs: remote(target))
+        monkeypatch.setattr(source_check, "_github_predates_runtime",
+                            lambda repository, *a, **k: asked.append(repository))
+        source_check._update_refuses(mirror, "b" * 40, tmp_path)
+        assert asked == ["KaiKie-labs/liaq-agent"] * 2
 
     def test_liaq_origin_is_not_synced_with_upstream(self, monkeypatch, tmp_path):
         from hermes_cli import update_cmd_git

@@ -1639,6 +1639,8 @@ function Stage-Config {
 function Write-LiaqHomeNotices {
     $runtimeHome = Get-LiaqDefaultHome
     if ("$env:LIAQ_HOME".Trim()) { $runtimeHome = "$env:LIAQ_HOME".Trim() }
+    # $HermesHome is absolute by now; compare like with like.
+    $runtimeHome = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($runtimeHome)
     $runtimeKey = (ConvertTo-LongPath $runtimeHome).TrimEnd('\', '/')
     $installKey = "$HermesHome".TrimEnd('\', '/')
     if ($runtimeKey -ne $installKey) {

@@ -209,7 +209,7 @@ Other optional tools use their feature-specific installation paths.
 
 A new Hermes install lands on the latest stable release, the channel `hermes update`
 follows from then on (see [Updating](./updating.md)). A Liaq install follows
-`main` unless you pass `--channel stable`. To install the tip of
+`main` unless you pass `--channel stable` on POSIX or `-Channel stable` on Windows. To install the tip of
 `main` with Hermes, pass `--channel main` on POSIX or `-Channel main` on Windows
 (or set `HERMES_INSTALL_CHANNEL=main` first, for the one-liners).
 

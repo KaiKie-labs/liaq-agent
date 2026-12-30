@@ -210,6 +210,9 @@ def test_an_inherited_profile_spelled_with_variables_is_not_stale(tmp_path):
     session["LIAQ_PROFILE_INSTANCE"] = session["LIAQ_PROFILE_INSTANCE"].split("|")[0] + f"|{work}"
     result = _liaq(tmp_path, PRINT, hermes_home="$HOME/.liaq/profiles/work", extra_env=session)
     assert result.returncode == 0, result.stderr
+    home, token = result.stdout.splitlines()[-2:]
+    assert Path(home) == work, result.stdout
+    assert token.split("|")[0] == session["LIAQ_PROFILE_INSTANCE"].split("|")[0]
 
 
 def test_a_profile_recreated_during_startup_is_not_adopted(tmp_path):
