@@ -7,6 +7,7 @@ processes the user starts AFTER this wizard exits, so any in-wizard probe would 
 
 from __future__ import annotations
 from hermes_cli.cli_output import line_input
+from hermes_cli.product_identity import is_liaq
 
 import re
 import secrets
@@ -293,7 +294,7 @@ def _step_allowlist() -> None:
 def run_whatsapp_cloud_setup() -> int:
     """Interactive wizard for the WhatsApp Cloud API adapter. Returns 0 on success, 1 on abort."""
     _lines(
-        "", "☤ WhatsApp Business Cloud API Setup", "=" * 50, "",
+        "", (("𝕷" if is_liaq() else "☤") + " WhatsApp Business Cloud API Setup"), "=" * 50, "",
         "This wizard configures Hermes to talk to WhatsApp via Meta's",
         "official Cloud API. It's the production-grade path:", "",
         "  • No QR codes, no Node.js bridge subprocess",

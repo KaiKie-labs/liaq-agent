@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import logging
 import os
+from hermes_cli.product_identity import is_liaq
 from dataclasses import dataclass, field
 from typing import Optional
 
@@ -122,7 +123,7 @@ def offer_interactive(*, cprint, ask=input) -> Optional[bool]:
     if switch is None:
         return None
     cprint("")
-    cprint("☤ A new default sandbox image is available.")
+    cprint((("𝕷" if is_liaq() else "☤") + " A new default sandbox image is available."))
     for line in explain_lines(switch):
         cprint(f"  {line}")
     try:

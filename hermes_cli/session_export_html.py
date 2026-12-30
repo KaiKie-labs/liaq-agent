@@ -6,6 +6,7 @@ from typing import Any, Dict, List
 from urllib.parse import quote
 
 from hermes_cli.timefmt import coerce_epoch
+from hermes_cli.product_identity import is_liaq
 
 # --- Icons (Lucide-style SVGs) ---
 ICON_USER = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>'
@@ -559,7 +560,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
             {sessions_html}
             
             <footer>
-                Built with ☤ Hermes Agent • Generated on {generated_at}
+                Built with {brand} • Generated on {generated_at}
             </footer>
         </div>
     </div>
@@ -797,6 +798,7 @@ def generate_multi_session_html_export(sessions: list[dict[str, Any]]) -> str:
         sessions_html="\n".join(_session_view_html(s, is_multi) for s in sessions),
         main_margin="var(--sidebar-width)" if is_multi else "0",
         layout_class="layout-multi" if is_multi else "layout-single",
+        brand=("𝕷 Liaq" if is_liaq() else "☤ Hermes Agent"),
         generated_at=datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         script_nonce=secrets.token_urlsafe(16),
     )

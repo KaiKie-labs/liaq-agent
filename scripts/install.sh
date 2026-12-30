@@ -239,12 +239,12 @@ print_banner() {
     printf '\n%s%s' "$C_MAGENTA" "$C_BOLD"
     printf '%s\n' "┌─────────────────────────────────────────────────────────┐"
     if [ "$PRODUCT" = liaq ]; then
-        printf '%s\n' "│             ☤ Liaq Runtime Installer                    │"
+        printf '%s\n' "│                    𝕷 Liaq Installer                     │"
     else
         printf '%s\n' "│             ☤ Hermes Agent Installer                    │"
     fi
     if [ "$PRODUCT" = liaq ]; then
-        printf '%s\n' "│  An open source AI agent built by KaiKie.               │"
+        printf '%s\n' "│              An open source AI agent by KaiKie.         │"
     else
         printf '%s\n' "│  An open source AI agent by Nous Research.              │"
     fi

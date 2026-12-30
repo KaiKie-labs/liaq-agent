@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Optional
 
 from hermes_platform.resolver.git import resolve_usable_git
+from hermes_cli.product_identity import is_liaq
 
 # Log-record parity with the origin module.
 logger = logging.getLogger("hermes_cli.main")
@@ -547,7 +548,7 @@ def _launch_tui(
     # preserve_inherited=False keeps --tui and other flags out of the subcommand.
     if code == 42:
         from hermes_cli.relaunch import relaunch
-        print("\n☤ Launching update...\n")
+        print("\n" + ("𝕷" if is_liaq() else "☤") + " Launching update...\n")
         relaunch(["update"], preserve_inherited=False)
 
     sys.exit(code)

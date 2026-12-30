@@ -9,6 +9,7 @@ from typing import Any, Dict
 from hermes_cli import config as _cfg
 from hermes_cli import managed_scope
 from hermes_cli.colors import Colors, color
+from hermes_cli.product_identity import is_liaq
 
 
 def _section(title: str) -> None:
@@ -169,7 +170,7 @@ def show_config():
 
     print()
     print(color("┌─────────────────────────────────────────────────────────┐", Colors.CYAN))
-    print(color("│              ☤ Hermes Configuration                    │", Colors.CYAN))
+    print(color(("│              𝕷 Liaq Configuration                      │") if is_liaq() else ("│              ☤ Hermes Configuration                    │"), Colors.CYAN))
     print(color("└─────────────────────────────────────────────────────────┘", Colors.CYAN))
     _show_managed_banner()
     from hermes_cli.profiles_run_elsewhere import keys_note_for_this_home
