@@ -8,9 +8,13 @@ kill) was verified live on Windows against a bash-backed env; these tests
 pin the host-side protocol logic: spawn parsing, liveness handling,
 state_lost/state_reset reporting, fail-open, and owner isolation.
 """
+import base64
+import fnmatch
 import json
 import os
+import re
 import sys
+import threading
 import time
 import unittest
 
@@ -18,6 +22,8 @@ import pytest
 from unittest.mock import patch
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
+
+from tests.waiting import wait_until
 
 from tools.code_kernel_remote import (
     _REMOTE_KERNELS,
@@ -452,6 +458,254 @@ class TestRemotePerCallSpillE2E(RemoteKernelBase):
         self.assertNotIn("\x1b[", body)
         self.assertEqual(os.stat(spill).st_mode & 0o777, 0o600)
         self.assertEqual(os.stat(os.path.dirname(spill)).st_mode & 0o777, 0o700)
+
+
+class FakeRemoteKernelEnv:
+    """Stateful fake transport simulating the remote runner's file protocol in memory.
+
+    Implements the subset of ``env.execute()`` that ``tools.code_kernel_remote`` drives:
+    private-dir setup, base64 file ships (atomic tmp+mv), nohup launch, ``kill -0``
+    liveness, cat/rm over the cell and rpc files — plus a runner whose cell processing
+    the test gates (``hold_results``). Cell requests are recorded on arrival; every
+    ``cat`` poll ticks the runner, which (unless results are held) processes pending
+    requests in seq order and writes their result files: the same observable contract
+    as the real detached runner, without the process. ``deletions`` records
+    (command index, path) for every file an ``rm`` removed, so tests can order
+    destructive cleanup against the cell lifecycle.
+    """
+
+    def __init__(self, spawn_gate=None, spawn_arrivals=None):
+        self.files: dict[str, str] = {}
+        self.commands: list[str] = []
+        self.deletions: list[tuple[int, str]] = []
+        self.pending: dict[str, list[tuple[str, str]]] = {}  # cells dir -> [(seq, code)]
+        self.executions: dict[str, int] = {}                 # cells dir -> processed count
+        self.hold_results = False
+        self.spawn_gate = spawn_gate
+        self.spawn_arrivals = spawn_arrivals
+        self._next_pid = 4242
+        self._lock = threading.Lock()
+
+    def get_temp_dir(self):
+        return "/tmp/fake-remote"
+
+    # -- runner simulation ----------------------------------------------------
+
+    def _runner_tick(self) -> None:
+        if self.hold_results:
+            return
+        with self._lock:
+            for cells_dir in sorted(self.pending):
+                requests = sorted(self.pending.pop(cells_dir))
+                for seq, code in requests:
+                    self.executions[cells_dir] = self.executions.get(cells_dir, 0) + 1
+                    payload = {
+                        "id": seq, "status": "ok", "stdout": f"MARKER-{code}\n", "stderr": "",
+                        "stdout_clipped": False, "stderr_clipped": False, "traceback": "",
+                        "execution_count": self.executions[cells_dir], "cwd": "",
+                    }
+                    self.files[f"{cells_dir}/cell_res_{seq}.json"] = json.dumps(payload)
+
+    # -- transport -------------------------------------------------------------
+
+    @staticmethod
+    def _ship_target(command: str) -> str:
+        match = re.search(r"mv -f (\S+) (\S+)", command)
+        if match:
+            return match.group(2)
+        match = re.search(r"base64 -d > (\S+)", command)
+        return match.group(1) if match else ""
+
+    @staticmethod
+    def _cat_target(command: str) -> str:
+        rest = command[len("cat "):].split("2>")[0].strip()
+        return rest.split()[0].strip("'\"") if rest else ""
+
+    def execute(self, command, cwd=None, timeout=None, stdin_data=None):
+        self.commands.append(command)
+        index = len(self.commands) - 1
+        stripped = command.strip()
+        if "nohup" in stripped:
+            if self.spawn_arrivals is not None:
+                self.spawn_arrivals.append(stripped)
+            if self.spawn_gate is not None:
+                self.spawn_gate.wait(timeout=10)
+            with self._lock:
+                self._next_pid += 1
+                pid = self._next_pid
+            return {"output": f"PID:{pid}\n", "returncode": 0}
+        if "kill -0" in stripped:
+            return {"output": "ALIVE\n", "returncode": 0}
+        if "mkdir" in stripped:
+            return {"output": "", "returncode": 0}
+        if "base64 -d" in stripped:
+            target = self._ship_target(stripped)
+            content = base64.b64decode(stdin_data or "").decode("utf-8", errors="replace")
+            with self._lock:
+                self.files[target] = content
+                if "/cell_req_" in target:
+                    cells_dir, leaf = target.rsplit("/", 1)
+                    seq = leaf.removeprefix("cell_req_").removesuffix(".json")
+                    try:
+                        code = str(json.loads(content).get("code", ""))
+                    except ValueError:
+                        code = ""
+                    self.pending.setdefault(cells_dir, []).append((seq, code))
+            return {"output": "", "returncode": 0}
+        if stripped.startswith("cat "):
+            self._runner_tick()
+            path = self._cat_target(stripped)
+            with self._lock:
+                return {"output": self.files.get(path, ""), "returncode": 0}
+        if stripped.startswith("rm "):
+            with self._lock:
+                for token in stripped.split()[1:]:
+                    token = token.strip("'\"")
+                    if not token or token.startswith("-"):
+                        continue
+                    if "*" in token:
+                        victims = [p for p in self.files if fnmatch.fnmatch(p, token)]
+                    elif token in self.files:
+                        victims = [token]
+                    else:
+                        prefix = token.rstrip("/") + "/"
+                        victims = [p for p in self.files if p.startswith(prefix)]
+                    for path in victims:
+                        del self.files[path]
+                        self.deletions.append((index, path))
+            return {"output": "", "returncode": 0}
+        return {"output": "", "returncode": 0}
+
+
+class ConcurrentKernelBase(unittest.TestCase):
+    """Setup for the concurrency tests: the REAL ``_remote_write`` ships to the fake
+    env (the cell protocol IS the contract under test); only the host-side RPC poll
+    loop is stubbed (its files are simulated separately, per test)."""
+
+    def setUp(self):
+        shutdown_all_remote_kernels()
+        self._poll = patch("tools.code_execution_tool._rpc_poll_loop")
+        self._poll.start()
+
+    def tearDown(self):
+        self._poll.stop()
+        shutdown_all_remote_kernels()
+
+
+class TestConcurrentRemoteKernelCells(ConcurrentKernelBase):
+    """Concurrent execute_code calls on one remote backend share ONE kernel record.
+
+    The agent dispatches parallel tool batches (agent/tool_executor.py, up to 8
+    workers), so two execute_code calls for one session can run at the same time.
+    The file cell protocol and the per-cell tool-RPC window are kernel-wide
+    singletons; without serialization the second cell wipes the first cell's
+    in-flight RPC files at its start and the non-atomic ``cell_seq += 1`` can hand
+    both cells the same request file. The local session kernel serializes cells the
+    same way (tools/code_kernel.py ``kernel.lock`` — "calls are serialized per
+    kernel"); these tests pin the remote path to that contract.
+    """
+
+    def _run(self, env, tag, *, task, timeout=10):
+        return execute_in_remote_kernel(
+            f'print("{tag}")', env=env, env_type="ssh", task_env_id=task,
+            sandbox_tools=frozenset(), timeout=timeout, max_tool_calls=5, reset=False)
+
+    def _run_capturing(self, env, tag, results, errors, *, task):
+        try:
+            results[tag] = self._run(env, tag, task=task)
+        except BaseException as exc:  # surface in the assertion instead of hanging
+            errors[tag] = exc
+
+    def test_second_cell_does_not_wipe_the_first_cells_rpc_window(self):
+        env = FakeRemoteKernelEnv()
+        env.hold_results = True  # cell A stays in flight until the test releases it
+        results: dict = {}
+        errors: dict = {}
+
+        first = threading.Thread(target=self._run_capturing, args=(env, "A", results, errors),
+                                 kwargs={"task": "race"})
+        first.start()
+        wait_until(lambda: any(c.startswith("cat ") and "cell_res_000001.json" in c
+                               for c in env.commands),
+                   timeout=10, what="cell A to poll for its result (in flight)")
+        # A tool RPC request in flight from cell A: the kernel-side script wrote it
+        # and is waiting for the response file.
+        kernel = next(iter(_REMOTE_KERNELS.values()))
+        in_flight_rpc = f"{kernel.kernel_dir}/rpc/req_000001"
+        env.files[in_flight_rpc] = "{}"
+
+        second = threading.Thread(target=self._run_capturing, args=(env, "B", results, errors),
+                                  kwargs={"task": "race"})
+        second.start()
+        # Without serialization B's start-up wipe lands while A is in flight; with
+        # it B blocks on the kernel's cell lock, so this simply times out.
+        deadline = time.monotonic() + 1.0
+        while time.monotonic() < deadline and env.hold_results:
+            time.sleep(0.01)
+        env.hold_results = False  # let A settle; B proceeds after it (with the fix)
+        first.join(20)
+        second.join(20)
+        self.assertFalse(first.is_alive() or second.is_alive(), "a cell thread hung")
+        self.assertEqual(errors, {})
+        # Both cells got their OWN result from the shared kernel.
+        self.assertEqual(results["A"]["status"], "success", results["A"])
+        self.assertEqual(results["B"]["status"], "success", results["B"])
+        self.assertIn('MARKER-print("A")', results["A"]["stdout"])
+        self.assertIn('MARKER-print("B")', results["B"]["stdout"])
+        # Ordering: the start-up RPC wipes belong one per cell, and the second may
+        # only run AFTER the first cell settled (its result consumed and cleaned).
+        commands = env.commands
+        a_settled = next(i for i, c in enumerate(commands)
+                         if c.startswith("rm -f") and "cell_res_000001.json" in c)
+        rpc_wipes = [i for i, c in enumerate(commands)
+                     if c.startswith("rm -f") and "/rpc/req_*" in c]
+        self.assertEqual(len(rpc_wipes), 2, commands)
+        self.assertGreater(rpc_wipes[1], a_settled,
+                           "cell B's start-up RPC wipe ran while cell A was still in flight")
+        wiped_at = [idx for idx, path in env.deletions if path == in_flight_rpc]
+        self.assertTrue(wiped_at, "the in-flight RPC request was never cleaned up")
+        self.assertGreater(wiped_at[0], a_settled,
+                           "cell A's in-flight tool RPC request was deleted before cell A settled")
+
+    def test_concurrent_cold_acquire_kills_the_orphaned_spawn(self):
+        arrivals: list = []
+        gate = threading.Event()
+        env = FakeRemoteKernelEnv(spawn_gate=gate, spawn_arrivals=arrivals)
+        results: dict = {}
+        errors: dict = {}
+
+        first = threading.Thread(target=self._run_capturing, args=(env, "A", results, errors),
+                                 kwargs={"task": "cold"})
+        first.start()
+        wait_until(lambda: len(arrivals) >= 1, timeout=10,
+                   what="the first spawn to reach the launch gate")
+        second = threading.Thread(target=self._run_capturing, args=(env, "B", results, errors),
+                                  kwargs={"task": "cold"})
+        second.start()
+        # The gate holds BOTH launches open before either spawn can register, so
+        # both acquires are guaranteed to have passed the empty-registry lookup.
+        wait_until(lambda: len(arrivals) >= 2, timeout=10,
+                   what="the second spawn to reach the launch gate")
+        gate.set()
+        first.join(20)
+        second.join(20)
+        self.assertFalse(first.is_alive() or second.is_alive(), "a cell thread hung")
+        self.assertEqual(errors, {})
+        # The loser of the registration race must kill its own runner: left
+        # unregistered it lives until the idle self-exit with the session's state
+        # split across two kernels.
+        kill_cmds = [c for c in env.commands
+                     if re.search(r"\bkill \d+", c) and "kill -0" not in c]
+        self.assertTrue(kill_cmds, f"the orphaned spawn was never killed: {env.commands}")
+        self.assertEqual(len(_REMOTE_KERNELS), 1)
+        # Both cells ran on the ONE surviving kernel: own results, and the
+        # execution counts continued (1 then 2) instead of restarting (1 and 1).
+        self.assertEqual(results["A"]["status"], "success", results["A"])
+        self.assertEqual(results["B"]["status"], "success", results["B"])
+        self.assertIn('MARKER-print("A")', results["A"]["stdout"])
+        self.assertIn('MARKER-print("B")', results["B"]["stdout"])
+        self.assertEqual(
+            sorted(r["kernel"]["execution_count"] for r in (results["A"], results["B"])), [1, 2])
 
 
 if __name__ == "__main__":

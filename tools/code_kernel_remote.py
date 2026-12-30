@@ -129,6 +129,15 @@ class RemoteKernel:
     # eviction kill, session-boundary shutdown) may run on another agent's thread or none at all,
     # and its commands reach the sandbox only under the scope that owns it.
     owner_scope: Any = None
+    # Serializes cell execution on this kernel, mirroring the local session kernel's
+    # ``kernel.lock`` (tools/code_kernel.py — "calls are serialized per kernel"). The file
+    # cell protocol and the per-cell tool-RPC window are kernel-wide singletons: a second
+    # concurrent cell would wipe the first cell's in-flight req_/res_ files at its start
+    # (``rm -f rpc/req_* rpc/res_*``) and could collide on the same cell_req_NNNNNN.json
+    # (``cell_seq += 1`` is not atomic), so one cell's result could be delivered to the
+    # other. Concurrent execute_code calls are real: the agent dispatches parallel tool
+    # batches (agent/tool_executor.py, up to 8 workers).
+    cell_lock: threading.Lock = field(default_factory=threading.Lock, repr=False, compare=False)
 
     def sh(self, cmd: str, timeout: int = 15) -> str:
         with self._owning_scope():
@@ -324,8 +333,23 @@ def _acquire_remote_kernel(env, env_type: str, owner: str, task_env_id: str,
             from agent.delegation_context import is_delegated_child_context
             kernel.pinned = is_delegated_child_context()
             kernel.owner_scope = owner_scope
+            orphan = None
             with _REGISTRY.lock:
-                _REMOTE_KERNELS[key] = kernel
+                # The lookup-then-spawn window is not atomic: a concurrent acquire for
+                # the same key can register its kernel while this spawn is in flight.
+                # Register only while the slot is still free.
+                existing = _REMOTE_KERNELS.get(key)
+                if existing is None:
+                    _REMOTE_KERNELS[key] = kernel
+                else:
+                    orphan, kernel = kernel, existing
+            if orphan is not None:
+                # This spawn lost the registration race. Left unregistered its runner
+                # would live until the idle self-exit, and the two calls' state would
+                # split across two kernels (each cell's execution_count restarting).
+                # Kill the orphan and join the registered kernel — cells serialize
+                # per kernel via ``cell_lock``, so the join is safe.
+                orphan.kill()
     return kernel, reused, state_reset, state_lost
 
 
@@ -384,10 +408,15 @@ def execute_in_remote_kernel(
     for doomed in evicted:
         doomed.kill()
     try:
-        return _run_attached_cell(kernel, key, code, env=env, task_env_id=task_env_id,
-                                  sandbox_tools=sandbox_tools, timeout=timeout, max_tool_calls=max_tool_calls,
-                                  reused=reused, state_reset=state_reset, state_lost=state_lost,
-                                  session_id=session_id, turn_id=turn_id, conversation_id=conversation_id)
+        # Serialize cells on this kernel (the local kernel's documented contract): the
+        # cell request file and the per-cell tool-RPC window are kernel-wide singletons,
+        # so a second concurrent cell must wait for the first to settle instead of
+        # wiping its in-flight RPC files or colliding on the same cell_req_NNNNNN.json.
+        with kernel.cell_lock:
+            return _run_attached_cell(kernel, key, code, env=env, task_env_id=task_env_id,
+                                      sandbox_tools=sandbox_tools, timeout=timeout, max_tool_calls=max_tool_calls,
+                                      reused=reused, state_reset=state_reset, state_lost=state_lost,
+                                      session_id=session_id, turn_id=turn_id, conversation_id=conversation_id)
     finally:
         with _REGISTRY.lock:
             kernel.attached -= 1
