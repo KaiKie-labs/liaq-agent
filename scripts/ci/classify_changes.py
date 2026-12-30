@@ -420,6 +420,7 @@ _UPDATE_DEPENDENCIES = (
     "pm/packages.py",  # source_build's pnpm environment (pnpm_env)
     "pm/index_config.py",  # source_build's npmrc bridge (read_npmrc, user_npmrc, hermes_npmrc)
     "hermes_cli/desktop_build_lock.py",
+    "hermes_cli/product_identity.py",  # update and venv_sync ask which product is running
     "hermes_cli/desktop_build_reuse.py",  # source_build keeps the packaged app when no input changed
     "hermes_cli/desktop_release_holders.py",  # main_desktop names/closes a holder of release/ on a failed swap
     "hermes_cli/memory_provider_migration.py",
