@@ -222,7 +222,6 @@ json.dump(sorted(leaf_paths(DEFAULT_CONFIG)), sys.stdout, indent=2)
           dist = desktop / 'hermes-desktop/dist'
           launcher = desktop / 'icons/hicolor/1024x1024/apps/hermes.png'
           for path in [launcher, dist / 'apple-touch-icon.png',
-                       dist / 'nous-girl.png', dist / 'nous-girl-dark.png',
                        Path('${self'.packages.web}/favicon.ico')]:
               with Image.open(path) as image:
                   image.load()
@@ -230,6 +229,8 @@ json.dump(sorted(leaf_paths(DEFAULT_CONFIG)), sys.stdout, indent=2)
           with Image.open(launcher) as image, Image.open(dist / 'apple-touch-icon.png') as window_icon:
               assert image.size == window_icon.size
               assert image.convert('RGBA').tobytes() == window_icon.convert('RGBA').tobytes()
+          # The in-app mark is the Liaq artwork itself (SVG, which Pillow cannot decode).
+          assert b'<svg' in (dist / 'liaq-logo.svg').read_bytes()[:512]
           print('PASS: desktop and web ship decodable generated icons; launcher matches window icon')
           PY
           mkdir -p $out

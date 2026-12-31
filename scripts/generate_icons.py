@@ -274,8 +274,8 @@ TARGETS: list[tuple[str, str, object]] = [
     ("apps/bootstrap-installer/src-tauri/icons/icon.icon/Assets/art-light.png", "liaq_icon_art", None),
     ("apps/bootstrap-installer/src-tauri/icons/icon.icon/Assets/art-dark.png", "liaq_icon_art", None),
     ("apps/bootstrap-installer/src-tauri/icons/icon.icon/Assets/mono.png", "liaq_icon_mono", None),
-    ("apps/docs/public/img/logo.png", "liaq_logo", None),
-    ("apps/docs/public/img/logo-dark.png", "liaq_logo", None),
+    ("apps/docs/public/img/logo.png", "liaq_wide", (1772, 1799, 1772)),
+    ("apps/docs/public/img/logo-dark.png", "liaq_wide", (1772, 1799, 1772)),
     ("apps/docs/public/img/nous-logo.png", "liaq_png", 150),
     ("apps/docs/public/img/nous-logo-dark.png", "liaq_png", 150),
     ("apps/docs/public/img/favicon-16x16.png", "liaq_png", 16),
@@ -926,10 +926,6 @@ def target_bytes(art: IconArt, kind: str, arg: object) -> bytes:
         w, h, tile = arg
         canvas = Image.new("RGBA", (w, h), (0, 0, 0, 0))
         paste_centered(canvas, liaq_app_image(tile))
-        canvas.save(buf, "PNG")
-    elif kind == "liaq_logo":
-        canvas = Image.new("RGBA", (1772, 1799), (0, 0, 0, 0))
-        paste_centered(canvas, liaq_app_image(1772))
         canvas.save(buf, "PNG")
     elif kind == "liaq_manifest":
         return liaq_icon_manifest().encode("utf-8")
