@@ -828,6 +828,11 @@ export function skinIsLight(colors: SkinColors, env: NodeJS.ProcessEnv = process
   return authored === null ? detectLightMode(env) : authored >= LUMA_LIGHT_THRESHOLD
 }
 
+// With no skin colours fromSkin must rebuild the base palette, so it mixes against that palette's canvas.
+function canvasFor(colors: SkinColors, isLight: boolean): string {
+  return Object.keys(colors).length ? referenceBackground(isLight) : (isLight ? LIGHT_SEEDS : DARK_SEEDS).bg
+}
+
 export function fromSkin(
   colors: SkinColors,
   branding: SkinBranding,
@@ -842,8 +847,8 @@ export function fromSkin(
   // itself into HERMES_TUI_BACKGROUND. See #applySkin / syncThemeToTerminalBackground).
   const skinBg = authoredBackground(colors['background'])
   const isLight = skinIsLight(colors)
-  const bg = skinBg ?? referenceBackground(isLight)
   const base = isLight ? LIGHT_SEEDS : DARK_SEEDS
+  const bg = skinBg ?? canvasFor(colors, isLight)
   const d = isLight ? LIGHT_THEME : DARK_THEME
   const c = (k: string) => colors[k]
 
