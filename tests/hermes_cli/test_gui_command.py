@@ -340,10 +340,12 @@ def test_gui_close_preview_flag_forwards_to_packaged_exe(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("exists,platform", [(True, "darwin"), (False, "darwin"), (True, "linux")])
-def test_launch_installed_macos_desktop_app_gates_on_bundle_and_platform(tmp_path, monkeypatch, exists, platform):
+@pytest.mark.parametrize("name", ["Liaq", "Hermes"])
+def test_launch_installed_macos_desktop_app_gates_on_bundle_and_platform(tmp_path, monkeypatch, exists, platform, name):
     monkeypatch.setattr(main_desktop.sys, "platform", platform)
-    exe = Path("/Applications/Hermes.app/Contents/MacOS/Hermes")
-    monkeypatch.setattr(main_desktop.Path, "is_file", lambda self: exists if self == exe else Path.is_file(self))
+    exe = Path(f"/Applications/{name}.app/Contents/MacOS/{name}")
+    # Only the parametrized app exists, whatever is installed on the machine running this.
+    monkeypatch.setattr(main_desktop.Path, "is_file", lambda self: exists and self == exe)
     calls = []
     if exists and platform == "darwin":
         from hermes_cli import bundled_app
