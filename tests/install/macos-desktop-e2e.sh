@@ -197,6 +197,8 @@ find_installed_app() {
   # Require this installation's app, never an unrelated /Applications copy.
   local cand
   for cand in \
+    "$INSTALL_DIR/apps/desktop/release/mac-arm64/Liaq.app" \
+    "$INSTALL_DIR/apps/desktop/release/mac/Liaq.app" \
     "$INSTALL_DIR/apps/desktop/release/mac-arm64/Hermes.app" \
     "$INSTALL_DIR/apps/desktop/release/mac/Hermes.app"; do
     [ -d "$cand" ] && { printf '%s' "$cand"; return 0; }

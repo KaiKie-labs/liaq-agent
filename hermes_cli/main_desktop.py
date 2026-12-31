@@ -163,7 +163,8 @@ def _desktop_packaged_executable_in(release_dir: Path) -> Optional[Path]:
     *release_dir* is electron-builder's ``directories.output`` — the live ``apps/desktop/release`` or a
     stage-and-swap staging dir (#86443).
     """
-    for name in APP_NAMES:  # a current build wins over one left from before the rename
+    builds: list[list[Path]] = []  # per app name, current name first
+    for name in APP_NAMES:
         if sys.platform == "darwin":
             candidates = list(release_dir.glob(f"mac*/{name}.app/Contents/MacOS/{name}"))
         elif sys.platform == "win32":
@@ -172,13 +173,12 @@ def _desktop_packaged_executable_in(release_dir: Path) -> Optional[Path]:
         else:
             candidates = [release_dir / d / n for d in ("linux-unpacked", "linux-arm64-unpacked")
                           for n in (name, name.lower())]
-        if any(p.exists() for p in candidates):
-            break
+        if found := [p for p in candidates if p.exists()]:
+            builds.append(found)
 
-    existing = [p for p in candidates if p.exists()]
-    if not existing:
+    if not builds:
         return None
-    if sys.platform == "win32" and len(existing) > 1:
+    if sys.platform == "win32" and sum(map(len, builds)) > 1:
         # A stale win-arm64-unpacked next to the real win-unpacked: picking by
         # mtime can hand a wrong-architecture Hermes.exe to the launcher. Prefer
         # candidates whose PE machine matches the host; mtime when none parse.
@@ -186,10 +186,11 @@ def _desktop_packaged_executable_in(release_dir: Path) -> Optional[Path]:
         # experiment next to the real win-unpacked). Picking purely by mtime can then hand a
         # wrong-architecture Hermes.exe to the launcher, which Windows rejects with "This app can't run on
         # your computer" (#69179).
+        # Architecture is decided before the name: a runnable Hermes.exe beats a foreign Liaq.exe.
         expected = _expected_windows_pe_machines()
-        matching = [p for p in existing if _pe_machine_or_none(p) in expected]
-        if matching:
-            existing = matching
+        matching = [[p for p in found if _pe_machine_or_none(p) in expected] for found in builds]
+        builds = [found for found in matching if found] or builds
+    existing = builds[0]  # a current build wins over one left from before the rename
     return max(existing, key=lambda p: p.stat().st_mtime)
 
 

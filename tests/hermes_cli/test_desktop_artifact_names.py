@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from hermes_cli import main_desktop
 from hermes_cli.desktop_names import APP_NAMES, is_mac_executable, mac_executable
 from hermes_cli.main_desktop import _desktop_packaged_executable
 
@@ -49,4 +50,15 @@ def test_installed_hermes_bundle_updated_in_place_resolves_the_new_executable(tm
     macos.mkdir(parents=True)
     (macos / "Liaq").write_bytes(b"app")
     assert mac_executable(tmp_path / "Hermes.app") == macos / "Liaq"
-    assert is_mac_executable(str(macos / "Liaq"))
+    assert is_mac_executable((macos / "Liaq").as_posix())
+
+
+def test_windows_prefers_a_runnable_pre_rename_build_over_a_foreign_current_one(tmp_path, monkeypatch):
+    legacy = _build(tmp_path, "win32", "Hermes")
+    foreign = tmp_path / "release" / "win-arm64-unpacked" / "Liaq.exe"
+    foreign.parent.mkdir(parents=True)
+    foreign.write_bytes(b"app")
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(main_desktop, "_expected_windows_pe_machines", lambda: {0x8664})
+    monkeypatch.setattr(main_desktop, "_pe_machine_or_none", lambda p: 0x8664 if p == legacy else 0xAA64)
+    assert _desktop_packaged_executable(tmp_path) == legacy

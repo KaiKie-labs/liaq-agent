@@ -1740,8 +1740,11 @@ function Confirm-DesktopArtifact {
     try {
         $desktopDir = Join-Path $InstallDir "apps\desktop"
         # The build is named Liaq for either product; Hermes.exe is a pre-rename build.
-        $candidates = foreach ($name in 'Liaq.exe', 'Hermes.exe') {
-            foreach ($dir in 'win-unpacked', 'win-ia32-unpacked', 'win-arm64-unpacked') {
+        # Architecture first, then name: a runnable Hermes.exe beats a foreign Liaq.exe.
+        $dirs = if ((Get-WindowsArch) -eq 'arm64') { 'win-arm64-unpacked', 'win-unpacked', 'win-ia32-unpacked' }
+                else { 'win-unpacked', 'win-ia32-unpacked', 'win-arm64-unpacked' }
+        $candidates = foreach ($dir in $dirs) {
+            foreach ($name in 'Liaq.exe', 'Hermes.exe') {
                 Join-Path $desktopDir "release\$dir\$name"
             }
         }

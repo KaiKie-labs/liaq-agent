@@ -561,7 +561,7 @@ def find_source_gui_leftovers(
     elif plat == "linux":
         xdg_data = os.environ.get("XDG_DATA_HOME", "").strip()
         apps_dir = (Path(xdg_data) if xdg_data else Path.home() / ".local" / "share") / "applications"
-        for name in ("com.nousresearch.hermes.desktop", "hermes.desktop", "Hermes.desktop"):
+        for name in ("com.liaq.liaq.desktop", "com.nousresearch.hermes.desktop", "hermes.desktop", "Hermes.desktop"):
             entry = apps_dir / name
             if not entry.is_file():
                 continue
