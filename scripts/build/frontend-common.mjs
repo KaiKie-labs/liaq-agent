@@ -31,6 +31,8 @@ function contains(parent, child) {
 
 const productMarker = '.hermes-product'
 const productOwner = 'liaq-frontend-product-v1\n'
+// Outputs published before the rename are still ours to replace.
+const ownedMarkers = [productOwner, 'hermes-frontend-product-v1\n']
 const developerOutputs = ['ui-tui/dist', 'hermes_cli/web_dist', 'apps/desktop/dist', 'apps/desktop/dist-webapp', 'apps/desktop/build/native-deps']
 
 // `pnpm run builder --<platform> --<arch>` stages one native tree per target
@@ -52,7 +54,7 @@ function requireOwnedOutput(out, source) {
   // explicit ownership before an existing directory can be replaced.
   if (developerOutput(source, out)) return
   const marker = path.join(out, productMarker)
-  if (!lstatSync(marker, { throwIfNoEntry: false })?.isFile() || readFileSync(marker, 'utf8') !== productOwner) {
+  if (!lstatSync(marker, { throwIfNoEntry: false })?.isFile() || !ownedMarkers.includes(readFileSync(marker, 'utf8'))) {
     throw new Error(`Output already exists and is not builder-owned; choose a fresh output directory: ${out}`)
   }
 }
