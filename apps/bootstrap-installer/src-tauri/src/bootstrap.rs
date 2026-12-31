@@ -268,18 +268,27 @@ pub(crate) fn resolve_hermes_desktop_exe(install_root: &std::path::Path) -> Opti
     let release_dir = install_root.join("apps").join("desktop").join("release");
     let candidates: &[(&str, &str)] = if cfg!(target_os = "windows") {
         &[
+            ("win-unpacked", "Liaq.exe"),
+            ("win-arm64-unpacked", "Liaq.exe"),
             ("win-unpacked", "Hermes.exe"),
             ("win-arm64-unpacked", "Hermes.exe"),
         ]
     } else if cfg!(target_os = "macos") {
         &[
+            ("mac/Liaq.app/Contents/MacOS", "Liaq"),
+            ("mac-arm64/Liaq.app/Contents/MacOS", "Liaq"),
             ("mac/Hermes.app/Contents/MacOS", "Hermes"),
             ("mac-arm64/Hermes.app/Contents/MacOS", "Hermes"),
         ]
     } else {
         // electron-builder names the x64 dir `linux-unpacked` and every other
         // arch `linux-<arch>-unpacked` (#94703).
-        &[("linux-unpacked", "hermes"), ("linux-arm64-unpacked", "hermes")]
+        &[
+            ("linux-unpacked", "Liaq"),
+            ("linux-arm64-unpacked", "Liaq"),
+            ("linux-unpacked", "hermes"),
+            ("linux-arm64-unpacked", "hermes"),
+        ]
     };
     for (subdir, exe) in candidates {
         let p = release_dir.join(subdir).join(exe);

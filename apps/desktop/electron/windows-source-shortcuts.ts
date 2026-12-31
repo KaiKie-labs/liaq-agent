@@ -87,7 +87,7 @@ const INSTALLER_UNPACKED_DIRS = ['win-unpacked', 'win-ia32-unpacked', 'win-arm64
  * installer's (measured live on Windows x64).
  */
 const OFFICIAL_DESCRIPTIONS = new Set(['', 'Hermes', SHORTCUT_DESCRIPTION])
-const OFFICIAL_APP_USER_MODEL_IDS = new Set(['', 'com.nousresearch.hermes'])
+const OFFICIAL_APP_USER_MODEL_IDS = new Set(['', 'com.liaq.liaq', 'com.nousresearch.hermes'])
 
 function acceptedSourceRoot(root: string | null): string | null {
   return typeof root === 'string' && WIN_ABS_RE.test(root) ? root : null
@@ -101,7 +101,11 @@ export function isInstallerSourceShortcut(details: ShortcutDetails, sourceRoot: 
 }
 
 function matchesInstallerShape(details: ShortcutDetails, unpacked: string, env: NodeJS.ProcessEnv): boolean {
-  const exe = win.join(unpacked, 'Hermes.exe')
+  const exe = win.join(unpacked, win.basename(String(details.target ?? '')))
+
+  if (!['liaq.exe', 'hermes.exe'].includes(win.basename(exe).toLowerCase())) {
+    return false
+  }
   const allowedCwd = new Set(['', key(env.USERPROFILE), key(unpacked)])
   const allowedIcon = new Set(['', key(exe), key(win.join(unpacked, 'resources', 'icon.ico'))])
 

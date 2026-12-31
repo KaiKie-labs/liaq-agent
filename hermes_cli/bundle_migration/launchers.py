@@ -541,8 +541,7 @@ def find_source_gui_leftovers(
             leftovers.append(record)
     if plat == "darwin":
         app_dirs = mac_applications_dirs or (Path("/Applications"), Path.home() / "Applications")
-        for app_dir in app_dirs:
-            app_path = app_dir / "Hermes.app"
+        for app_path in (d / f"{name}.app" for d in app_dirs for name in ("Liaq", "Hermes")):
             if not app_path.exists():
                 continue
             if running_key and _norm_path_key(app_path) == running_key:

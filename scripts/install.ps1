@@ -1739,18 +1739,18 @@ function Confirm-DesktopArtifact {
     Push-Location $InstallDir
     try {
         $desktopDir = Join-Path $InstallDir "apps\desktop"
-        $desktopExeName = if ($Product -ceq 'liaq') { 'Liaq.exe' } else { 'Hermes.exe' }
-        $candidates = @(
-            (Join-Path $desktopDir "release\win-unpacked\$desktopExeName"),
-            (Join-Path $desktopDir "release\win-ia32-unpacked\$desktopExeName"),
-            (Join-Path $desktopDir "release\win-arm64-unpacked\$desktopExeName")
-        )
+        # The build is named Liaq for either product; Hermes.exe is a pre-rename build.
+        $candidates = foreach ($name in 'Liaq.exe', 'Hermes.exe') {
+            foreach ($dir in 'win-unpacked', 'win-ia32-unpacked', 'win-arm64-unpacked') {
+                Join-Path $desktopDir "release\$dir\$name"
+            }
+        }
         $desktopExe = $null
         foreach ($cand in $candidates) {
             if (Test-Path $cand) { $desktopExe = $cand; break }
         }
         if (-not $desktopExe) {
-            Fail "desktop build produced no $desktopExeName under $desktopDir\release\*-unpacked" products_build_failed
+            Fail "desktop build produced no Liaq.exe under $desktopDir\release\*-unpacked" products_build_failed
         }
         Write-Ok "Desktop ready: $desktopExe"
 

@@ -535,6 +535,8 @@ fn desktop_app_payload_paths(install_root: &Path) -> Vec<PathBuf> {
         ]
     } else if cfg!(target_os = "macos") {
         vec![
+            release.join("mac").join("Liaq.app").join("Contents").join("Resources").join("app.asar"),
+            release.join("mac-arm64").join("Liaq.app").join("Contents").join("Resources").join("app.asar"),
             release.join("mac").join("Hermes.app").join("Contents").join("Resources").join("app.asar"),
             release.join("mac-arm64").join("Hermes.app").join("Contents").join("Resources").join("app.asar"),
         ]
@@ -835,7 +837,7 @@ async fn install_macos_app_update(
 
     let rebuilt_app = crate::bootstrap::resolve_hermes_desktop_app(install_root).ok_or_else(|| {
         anyhow!(
-            "desktop rebuild succeeded but no Hermes.app was found under {}",
+            "desktop rebuild succeeded but no Liaq.app was found under {}",
             install_root.join("apps").join("desktop").join("release").display()
         )
     })?;

@@ -21,6 +21,7 @@ import time as _time_mod
 
 from pathlib import Path
 from typing import Callable, Optional
+from hermes_cli.desktop_names import APP_NAMES, is_mac_executable, mac_executable
 from hermes_cli.desktop_console import desktop_console_output, desktop_launch_notice
 from hermes_platform.host import facts
 
@@ -162,16 +163,17 @@ def _desktop_packaged_executable_in(release_dir: Path) -> Optional[Path]:
     *release_dir* is electron-builder's ``directories.output`` — the live ``apps/desktop/release`` or a
     stage-and-swap staging dir (#86443).
     """
-    if sys.platform == "darwin":
-        candidates = list(release_dir.glob("mac*/Hermes.app/Contents/MacOS/Hermes"))
-    elif sys.platform == "win32":
-        candidates = [
-            release_dir / d / "Hermes.exe" for d in ("win-unpacked", "win-ia32-unpacked", "win-arm64-unpacked")
-        ]
-    else:
-        candidates = [
-            release_dir / d / n for d in ("linux-unpacked", "linux-arm64-unpacked") for n in ("hermes", "Hermes")
-        ]
+    for name in APP_NAMES:  # a current build wins over one left from before the rename
+        if sys.platform == "darwin":
+            candidates = list(release_dir.glob(f"mac*/{name}.app/Contents/MacOS/{name}"))
+        elif sys.platform == "win32":
+            candidates = [release_dir / d / f"{name}.exe"
+                          for d in ("win-unpacked", "win-ia32-unpacked", "win-arm64-unpacked")]
+        else:
+            candidates = [release_dir / d / n for d in ("linux-unpacked", "linux-arm64-unpacked")
+                          for n in (name, name.lower())]
+        if any(p.exists() for p in candidates):
+            break
 
     existing = [p for p in candidates if p.exists()]
     if not existing:
@@ -973,7 +975,7 @@ def _running_macos_app_bundles() -> set[Path]:
     bundles: set[Path] = set()
     for proc in psutil.process_iter(["exe"]):
         exe = proc.info.get("exe") or ""
-        if exe.endswith("/Contents/MacOS/Hermes"):
+        if is_mac_executable(exe):
             bundles.add(Path(exe).resolve().parents[2])
     return bundles
 
@@ -1104,7 +1106,7 @@ def _installed_desktop_launch_target(desktop_dir: Path, packaged_executable: Pat
     rebuilt_hash = _app_asar_hash(packaged_executable.parents[2])
     for app in _installed_desktop_apps():
         if rebuilt_hash is not None and _app_asar_hash(app) == rebuilt_hash:
-            return app / "Contents" / "MacOS" / "Hermes"
+            return mac_executable(app)
     return packaged_executable
 
 
@@ -1656,15 +1658,16 @@ def _site_packages_install_kind(project_root: Path) -> Optional[str]:
 
 
 def _launch_installed_macos_desktop_app() -> bool:
-    """Launch a separately installed ``/Applications/Hermes.app``, if present.
+    """Launch a separately installed desktop app in ``/Applications``, if present.
 
     Returns True only when the app bundle exists and a detached launch was
     started — the caller then exits without touching the build ladder.
     """
     if sys.platform != "darwin":
         return False
-    executable = Path("/Applications/Hermes.app/Contents/MacOS/Hermes")
-    if not executable.is_file():
+    executable = next((exe for name in APP_NAMES
+                       if (exe := mac_executable(Path(f"/Applications/{name}.app"))).is_file()), None)
+    if executable is None:
         return False
     from hermes_cli.bundled_app import launch_detached
 

@@ -423,6 +423,7 @@ _UPDATE_DEPENDENCIES = (
     "hermes_cli/product_identity.py",  # update and venv_sync ask which product is running
     "hermes_cli/desktop_build_reuse.py",  # source_build keeps the packaged app when no input changed
     "hermes_cli/desktop_release_holders.py",  # main_desktop names/closes a holder of release/ on a failed swap
+    "hermes_cli/desktop_names.py",  # main_desktop looks up the packaged app by these names
     "hermes_cli/memory_provider_migration.py",
     "hermes_cli/left_core_migration/",  # source_build migrates plugins that left core
     "hermes_cli/default_plugins.py",  # the update tail and boot bootstrap install catalog defaults

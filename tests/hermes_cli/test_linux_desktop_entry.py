@@ -1518,3 +1518,16 @@ def test_exec_keeps_build_then_launch_when_no_packaged_app(tmp_path, xdg_home, m
 
     assert exec_line.endswith("desktop")
     assert "--skip-build" not in exec_line
+
+
+def test_previous_app_id_entry_becomes_a_hidden_alias(tmp_path, xdg_home, monkeypatch):
+    """Pins made against the pre-rename app-id entry keep resolving, without a second menu item."""
+    old = xdg_home / "applications" / "com.nousresearch.hermes.desktop"
+    old.parent.mkdir(parents=True)
+    old.write_text("[Desktop Entry]\nType=Application\nName=Hermes\nExec=hermes desktop\n", encoding="utf-8")
+    monkeypatch.setattr(sys, "platform", "linux")
+
+    entry = lde.install_desktop_entry(_make_project(tmp_path))
+
+    assert entry is not None and entry.name == "com.liaq.liaq.desktop"
+    assert "NoDisplay=true" in old.read_text(encoding="utf-8")
