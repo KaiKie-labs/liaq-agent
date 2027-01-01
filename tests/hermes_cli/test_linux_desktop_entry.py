@@ -1549,12 +1549,14 @@ def test_uninstalling_only_a_pre_rename_entry_refreshes_the_menu_cache(tmp_path,
     assert refreshed == [entry.parent]
 
 
-def test_previous_app_id_entry_becomes_a_hidden_alias(tmp_path, xdg_home, monkeypatch):
+@pytest.mark.platforms("linux")
+def test_previous_app_id_entry_becomes_a_hidden_alias(tmp_path, monkeypatch):
     """Pins made against the pre-rename app-id entry keep resolving, without a second menu item."""
-    old = xdg_home / "applications" / "com.nousresearch.hermes.desktop"
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg-data"))
+    old = tmp_path / "xdg-data" / "applications" / "com.nousresearch.hermes.desktop"
     old.parent.mkdir(parents=True)
     old.write_text("[Desktop Entry]\nType=Application\nName=Hermes\nExec=hermes desktop\n", encoding="utf-8")
-    monkeypatch.setattr(sys, "platform", "linux")
 
     entry = lde.install_desktop_entry(_make_project(tmp_path))
 
