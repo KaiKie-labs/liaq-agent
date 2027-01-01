@@ -21,9 +21,10 @@ import time as _time_mod
 
 from pathlib import Path
 from typing import Callable, Optional
-from hermes_cli.desktop_names import APP_NAMES, is_mac_executable, mac_executable
+from hermes_cli.desktop_names import APP_NAMES, build_family, is_mac_executable, mac_executable
 from hermes_cli.desktop_console import desktop_console_output, desktop_launch_notice
 from hermes_platform.host import facts
+from hermes_platform.host.facts import native_arch
 
 # Log-record parity with the origin module.
 logger = logging.getLogger("hermes_cli.main")
@@ -163,19 +164,17 @@ def _desktop_packaged_executable_in(release_dir: Path) -> Optional[Path]:
     *release_dir* is electron-builder's ``directories.output`` — the live ``apps/desktop/release`` or a
     stage-and-swap staging dir (#86443).
     """
-    builds: list[list[Path]] = []  # per app name, current name first
-    for name in APP_NAMES:
-        if sys.platform == "darwin":
-            candidates = list(release_dir.glob(f"mac*/{name}.app/Contents/MacOS/{name}"))
-        elif sys.platform == "win32":
-            candidates = [release_dir / d / f"{name}.exe"
-                          for d in ("win-unpacked", "win-ia32-unpacked", "win-arm64-unpacked")]
-        else:
-            candidates = [release_dir / d / n for d in ("linux-unpacked", "linux-arm64-unpacked")
-                          for n in (name, name.lower())]
-        if found := [p for p in candidates if p.exists()]:
-            builds.append(found)
-
+    if sys.platform == "darwin":
+        pattern, suffix = "mac*/*.app/Contents/MacOS/*", ""
+    elif sys.platform == "win32":
+        pattern, suffix = "win*-unpacked/*.exe", ".exe"
+    else:
+        pattern, suffix = "linux*-unpacked/*", ""
+    found: dict[str, list[Path]] = {}
+    for path in release_dir.glob(pattern):
+        if family := build_family(path.name.removesuffix(suffix)):
+            found.setdefault(family, []).append(path)
+    builds = [found[name] for name in APP_NAMES if name in found]  # current family first
     if not builds:
         return None
     if sys.platform == "win32" and sum(map(len, builds)) > 1:
@@ -190,6 +189,12 @@ def _desktop_packaged_executable_in(release_dir: Path) -> Optional[Path]:
         expected = _expected_windows_pe_machines()
         matching = [[p for p in found if _pe_machine_or_none(p) in expected] for found in builds]
         builds = [found for found in matching if found] or builds
+    elif sys.platform != "win32":
+        # Same rule elsewhere: electron-builder marks non-x64 output dirs ``mac-arm64`` / ``linux-arm64-unpacked``.
+        host_is_arm = native_arch() == "arm64"
+        native = [[p for p in family if ("arm64" in p.relative_to(release_dir).parts[0]) == host_is_arm]
+                  for family in builds]
+        builds = [family for family in native if family] or builds
     existing = builds[0]  # a current build wins over one left from before the rename
     return max(existing, key=lambda p: p.stat().st_mtime)
 

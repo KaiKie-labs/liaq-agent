@@ -162,6 +162,7 @@ _PY_RELEVANT_SITE = (
 # Editing only the JSON in an apps/-only PR would otherwise skip the one test
 # that can catch the drift, so these force the Python lane too.
 _PY_RELEVANT_CONTRACT_FILES = {
+    "apps/desktop/product-identity.cjs",  # hermes_cli/desktop_names.py must match every build name
     # The published catalog and released-client raw URL must remain identical.
     "apps/docs/public/api/model-catalog.json",
     "website/static/api/model-catalog.json",

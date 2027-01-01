@@ -266,37 +266,36 @@ pub async fn launch_hermes_desktop(
 /// <os>-unpacked/<exe>).
 pub(crate) fn resolve_hermes_desktop_exe(install_root: &std::path::Path) -> Option<PathBuf> {
     let release_dir = install_root.join("apps").join("desktop").join("release");
-    let candidates: &[(&str, &str)] = if cfg!(target_os = "windows") {
-        &[
-            ("win-unpacked", "Liaq.exe"),
-            ("win-arm64-unpacked", "Liaq.exe"),
-            ("win-unpacked", "Hermes.exe"),
-            ("win-arm64-unpacked", "Hermes.exe"),
-        ]
-    } else if cfg!(target_os = "macos") {
-        &[
-            ("mac/Liaq.app/Contents/MacOS", "Liaq"),
-            ("mac-arm64/Liaq.app/Contents/MacOS", "Liaq"),
-            ("mac/Hermes.app/Contents/MacOS", "Hermes"),
-            ("mac-arm64/Hermes.app/Contents/MacOS", "Hermes"),
-        ]
-    } else {
-        // electron-builder names the x64 dir `linux-unpacked` and every other
-        // arch `linux-<arch>-unpacked` (#94703).
-        &[
-            ("linux-unpacked", "Liaq"),
-            ("linux-arm64-unpacked", "Liaq"),
-            ("linux-unpacked", "hermes"),
-            ("linux-arm64-unpacked", "hermes"),
-        ]
+    desktop_exe_candidates(std::env::consts::OS, cfg!(target_arch = "aarch64"))
+        .into_iter()
+        .map(|(subdir, exe)| release_dir.join(subdir).join(exe))
+        .find(|p| p.exists())
+}
+
+/// Unpacked-app candidates in preference order. Architecture is decided before the name, so a
+/// runnable `Hermes` build beats a `Liaq` build for another CPU.
+fn desktop_exe_candidates(os: &str, arm: bool) -> Vec<(&'static str, &'static str)> {
+    // electron-builder names the x64 dirs `mac` / `linux-unpacked` and suffixes every other arch (#94703).
+    let (x64, arm64, names): (&str, &str, [&str; 2]) = match os {
+        "windows" => (
+            "win-unpacked",
+            "win-arm64-unpacked",
+            ["Liaq.exe", "Hermes.exe"],
+        ),
+        "macos" => ("mac", "mac-arm64", ["Liaq", "Hermes"]),
+        _ => ("linux-unpacked", "linux-arm64-unpacked", ["Liaq", "hermes"]),
     };
-    for (subdir, exe) in candidates {
-        let p = release_dir.join(subdir).join(exe);
-        if p.exists() {
-            return Some(p);
-        }
-    }
-    None
+    let dirs = if arm { [arm64, x64] } else { [x64, arm64] };
+    dirs.into_iter()
+        .flat_map(|dir| names.into_iter().map(move |name| (dir, name)))
+        .map(|(dir, name)| match (os, dir, name) {
+            ("macos", "mac", "Liaq") => ("mac/Liaq.app/Contents/MacOS", name),
+            ("macos", "mac", _) => ("mac/Hermes.app/Contents/MacOS", name),
+            ("macos", _, "Liaq") => ("mac-arm64/Liaq.app/Contents/MacOS", name),
+            ("macos", _, _) => ("mac-arm64/Hermes.app/Contents/MacOS", name),
+            _ => (dir, name),
+        })
+        .collect()
 }
 
 /// One launch may ever run per process: a success exits the installer, and a
@@ -1296,6 +1295,24 @@ fn truncate(s: &str, max: usize) -> String {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn desktop_candidates_prefer_the_host_arch_over_the_current_name() {
+        for (os, arm) in [
+            ("windows", false),
+            ("windows", true),
+            ("macos", false),
+            ("linux", true),
+        ] {
+            let list = desktop_exe_candidates(os, arm);
+            let is_arm_dir = |c: &(&str, &str)| c.0.contains("arm64");
+            assert!(
+                list[..2].iter().all(|c| is_arm_dir(c) == arm),
+                "{os} {list:?}"
+            );
+            assert!(list[0].1.starts_with("Liaq"), "{os} {list:?}");
+        }
+    }
     #[test]
     fn gateway_stage_carries_the_service_choice_and_other_stages_none() {
         use super::gateway_service_arg;

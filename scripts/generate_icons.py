@@ -825,12 +825,12 @@ def build_logo_image(art: IconArt, dark: bool = False) -> Image.Image:
     return render_svg(svg, (W, H))
 
 
-LIAQ_MASTER = Path(__file__).resolve().parent.parent / "apps/desktop/public/liaq-logo.svg"
+LIAQ_MASTER = "apps/desktop/public/liaq-logo.svg"
 
 
-def liaq_master() -> str:
-    """The supplied Liaq artwork, byte for byte, as a 1024 square SVG."""
-    return LIAQ_MASTER.read_text(encoding="utf-8-sig")
+def liaq_master(source: Path) -> str:
+    """The supplied Liaq artwork in *source*'s checkout, byte for byte, as a 1024 square SVG."""
+    return (source / LIAQ_MASTER).read_text(encoding="utf-8-sig")
 
 
 LIAQ_SQUIRLE_RADIUS = 0.22
@@ -843,9 +843,9 @@ def liaq_rounded(size: int) -> Image.Image:
     return mask
 
 
-def liaq_app_image(size: int) -> Image.Image:
+def liaq_app_image(source: Path, size: int) -> Image.Image:
     """The supplied artwork on the platform squircle, corners transparent."""
-    img = render(liaq_master(), size)
+    img = render(liaq_master(source), size)
     img.putalpha(liaq_rounded(size))
     return img
 
@@ -910,22 +910,22 @@ def target_bytes(art: IconArt, kind: str, arg: object) -> bytes:
     elif kind == "logo_dark":
         build_logo_image(art, dark=True).save(buf, "PNG")
     elif kind == "liaq_svg_copy":
-        return liaq_master().encode("utf-8")
+        return liaq_master(art.source).encode("utf-8")
     elif kind == "liaq_png":
-        save_png(liaq_app_image(arg), buf)
+        save_png(liaq_app_image(art.source, arg), buf)
     elif kind == "liaq_ico":
-        img = liaq_app_image(max(arg))
+        img = liaq_app_image(art.source, max(arg))
         img.save(buf, format="ICO", sizes=[(s, s) for s in arg])
     elif kind == "liaq_icns":
-        img = liaq_app_image(1024)
+        img = liaq_app_image(art.source, 1024)
         frames = [img.resize((s, s), Image.LANCZOS) for s in (16, 32, 64, 128, 256, 512, 1024)]
         img.save(buf, format="ICNS", append_images=frames[1:])
     elif kind in ("liaq_icon_art", "liaq_icon_mono"):
-        save_png(render(liaq_master(), 1024), buf)
+        save_png(render(liaq_master(art.source), 1024), buf)
     elif kind == "liaq_wide":
         w, h, tile = arg
         canvas = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-        paste_centered(canvas, liaq_app_image(tile))
+        paste_centered(canvas, liaq_app_image(art.source, tile))
         canvas.save(buf, "PNG")
     elif kind == "liaq_manifest":
         return liaq_icon_manifest().encode("utf-8")

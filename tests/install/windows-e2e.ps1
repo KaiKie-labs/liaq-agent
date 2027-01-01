@@ -365,6 +365,8 @@ function Get-InstalledHead {
 
 function Get-DesktopExe {
     foreach ($c in @(
+        (Join-Path $InstallDir "apps\desktop\release\win-unpacked\Liaq.exe"),
+        (Join-Path $InstallDir "apps\desktop\release\win-arm64-unpacked\Liaq.exe"),
         (Join-Path $InstallDir "apps\desktop\release\win-unpacked\Hermes.exe"),
         (Join-Path $InstallDir "apps\desktop\release\win-arm64-unpacked\Hermes.exe")
     )) {
@@ -890,13 +892,13 @@ function Stop-DesktopRecorder($proc, [string]$OutDir) {
 
 function Stop-HermesAppProcesses([string]$Label) {
     # Close the desktop app the blunt way between phases (a user quitting).
-    # Only Hermes.exe (Electron) -- never hermes.exe (the venv CLI shim).
-    $procs = @(Get-Process -Name "Hermes" -ErrorAction SilentlyContinue)
+    # Only the Electron app (Liaq.exe, or a pre-rename Hermes.exe).
+    $procs = @(Get-Process -Name "Liaq", "Hermes" -ErrorAction SilentlyContinue)
     foreach ($p in $procs) {
         try { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } catch {}
     }
     if ($procs.Count -gt 0) {
-        Write-Host "  [$Label] stopped $($procs.Count) Hermes.exe process(es)"
+        Write-Host "  [$Label] stopped $($procs.Count) desktop app process(es)"
         Start-Sleep -Seconds 3
     }
 }
@@ -1107,7 +1109,7 @@ function Invoke-PhaseInstallGui {
 
         # The Launch hand-off under test: the app the installer spawned must
         # actually be running.
-        Assert-True ($null -ne (Get-Process -Name "Hermes" -ErrorAction SilentlyContinue)) "Hermes.exe process is running (installer Launch hand-off worked)"
+        Assert-True ($null -ne (Get-Process -Name "Liaq", "Hermes" -ErrorAction SilentlyContinue)) "Desktop app process is running (installer Launch hand-off worked)"
 
         # Installer should have exited after Launch.
         if (-not $installer.HasExited) {

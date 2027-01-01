@@ -174,6 +174,29 @@ describe('fromSkin', () => {
     expect(fromSkin({ banner_title: '#FF0000' }, {}).color.accent).toBe(DEFAULT_THEME.color.accent)
   })
 
+  it.each(['#ffffff', '#000000', '#1e1e1e', '#2d2d3a', '#333344'])(
+    'keeps skinless text readable against a reported %s terminal background',
+    async background => {
+      const { fromSkin } = await importThemeWithEnv({ HERMES_TUI_BACKGROUND: background })
+
+      const { color } = fromSkin({}, {})
+      const bg = luminance(background)
+
+      const contrast = (hex: string) => {
+        const fg = luminance(hex)
+
+        return (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05)
+      }
+
+      for (const key of ['text', 'primary', 'accent', 'prompt', 'muted'] as const) {
+        expect(contrast(color[key]), `${key} ${color[key]} on ${background}`).toBeGreaterThanOrEqual(3)
+      }
+
+      // Borders are decorative: they use the display floor (1.45 dark, 1.18 light), with rounding slack.
+      expect(contrast(color.border), `border ${color.border} on ${background}`).toBeGreaterThanOrEqual(bg > 0.5 ? 1.17 : 1.44)
+    }
+  )
+
   it('derives completion current background from resolved completion background (polarity-compatible)', async () => {
     // Light terminal + light-authored menu fill: the skin's fill is honored
     // and the current-row derivation mixes off it.

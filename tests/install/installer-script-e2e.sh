@@ -216,8 +216,11 @@ assert_desktop_artifact() {
   local found=""
   local cand
   for cand in \
+    "$release_dir/linux-unpacked/Liaq" \
+    "$release_dir/linux-arm64-unpacked/Liaq" \
     "$release_dir/linux-unpacked/Hermes" \
     "$release_dir/linux-unpacked/hermes" \
+    "$release_dir/linux-arm64-unpacked/hermes" \
     "$release_dir/mac-arm64/Liaq.app" \
     "$release_dir/mac/Liaq.app" \
     "$release_dir/mac-arm64/Hermes.app" \

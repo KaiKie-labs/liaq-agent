@@ -22,6 +22,8 @@ import time
 from pathlib import Path
 from typing import Callable, Mapping, Optional
 
+from hermes_cli.desktop_names import build_family
+
 # Identity the packaged app claims for its window: electron-builder bakes product-identity.cjs's
 # `appId` into extraMetadata.desktopName, and Electron hands that string to the compositor
 # verbatim (Wayland app_id, CHROME_DESKTOP). GNOME links a window to a launcher by StartupWMClass
@@ -159,9 +161,9 @@ def _desktop_argv_tail(project_root: Optional[Path]) -> list[str]:
         return ["desktop"]
     release = project_root / "apps" / "desktop" / "release"
     packaged = any(
-        (release / dist / name).exists()
+        build_family(path.name)
         for dist in ("linux-unpacked", "linux-arm64-unpacked")
-        for name in ("hermes", "Hermes")
+        for path in (release / dist).glob("*")
     )
     return ["desktop", "--skip-build"] if packaged else ["desktop"]
 

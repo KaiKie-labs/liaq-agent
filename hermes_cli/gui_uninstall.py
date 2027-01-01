@@ -173,10 +173,9 @@ def uninstall_gui(hermes_home: Path | None = None, *, remove_userdata: bool = Tr
         # The desktop entry was removed above but the menu caches still list it; reindex so Hermes
         # disappears from the launcher.
         try:
-            from hermes_cli.linux_desktop_entry import (
-                LEGACY_DESKTOP_ENTRY_NAMES, desktop_entry_path, refresh_desktop_databases)
+            from hermes_cli.linux_desktop_entry import desktop_entry_path, refresh_desktop_databases
             entry = desktop_entry_path()
-            if {entry, *map(entry.with_name, LEGACY_DESKTOP_ENTRY_NAMES)} & set(removed):
+            if any(path.parent == entry.parent for path in removed):  # any entry, under any name
                 for tool in refresh_desktop_databases(entry.parent):
                     log_success(f"Refreshed the application menu cache ({tool})")
         except Exception as e:

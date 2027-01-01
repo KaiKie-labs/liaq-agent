@@ -215,7 +215,9 @@ quit_installed_app() {
   # ui-preferences.json during the smoke checkpoint.
   local app installed_bin
   app="$(find_installed_app)" || return 0
-  installed_bin="$app/Contents/MacOS/Hermes"
+  # An in-place update keeps the Hermes.app path with a Liaq binary inside, so look in the bundle.
+  installed_bin="$app/Contents/MacOS/Liaq"
+  [ -x "$installed_bin" ] || installed_bin="$app/Contents/MacOS/Hermes"
   osascript -l JavaScript "$ASSETS/mac-quit-installed-app.js" "$installed_bin" \
     || fail "installed app did not close normally; no smoke launch attempted"
 }

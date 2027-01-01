@@ -1520,6 +1520,23 @@ def test_exec_keeps_build_then_launch_when_no_packaged_app(tmp_path, xdg_home, m
     assert "--skip-build" not in exec_line
 
 
+@pytest.mark.platforms("linux")
+def test_uninstalling_only_a_pre_rename_entry_refreshes_the_menu_cache(tmp_path, monkeypatch):
+    from hermes_cli import gui_uninstall
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    entry = tmp_path / "data" / "applications" / "Hermes.desktop"
+    entry.parent.mkdir(parents=True)
+    entry.write_text("[Desktop Entry]\n", encoding="utf-8")
+    refreshed = []
+    monkeypatch.setattr(lde, "refresh_desktop_databases", lambda directory: refreshed.append(directory) or [])
+
+    assert entry in gui_uninstall.uninstall_gui(tmp_path / "hermes")
+    assert refreshed == [entry.parent]
+
+
 def test_previous_app_id_entry_becomes_a_hidden_alias(tmp_path, xdg_home, monkeypatch):
     """Pins made against the pre-rename app-id entry keep resolving, without a second menu item."""
     old = xdg_home / "applications" / "com.nousresearch.hermes.desktop"

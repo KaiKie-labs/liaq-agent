@@ -15,12 +15,13 @@ const PLATFORM = process.platform
 
 // Platform-specific packaged-app layout. The bundled app ships an Electron
 // shell and the PM payload under resources/agent-payload.
-const APP = (() => {
+// A build made before the rename is still reusable, so fall back to it when no current one exists.
+function appLayout(name) {
   if (PLATFORM === 'darwin') {
-    const appPath = path.join(RELEASE_ROOT, `mac-${ARCH}`, 'Liaq.app')
+    const appPath = path.join(RELEASE_ROOT, `mac-${ARCH}`, `${name}.app`)
     return {
       appPath,
-      binary: path.join(appPath, 'Contents', 'MacOS', 'Liaq'),
+      binary: path.join(appPath, 'Contents', 'MacOS', name),
       resourcesPath: path.join(appPath, 'Contents', 'Resources'),
       asarPath: path.join(appPath, 'Contents', 'Resources', 'app.asar'),
       unpackedDistIndex: path.join(appPath, 'Contents', 'Resources', 'app.asar.unpacked', 'dist', 'index.html')
@@ -35,7 +36,7 @@ const APP = (() => {
       .find(exists)
     return {
       appPath: unpacked,
-      binary: unpacked ? path.join(unpacked, 'Liaq.exe') : path.join(RELEASE_ROOT, 'win-unpacked', 'Liaq.exe'),
+      binary: unpacked ? path.join(unpacked, `${name}.exe`) : path.join(RELEASE_ROOT, 'win-unpacked', `${name}.exe`),
       resourcesPath: unpacked ? path.join(unpacked, 'resources') : path.join(RELEASE_ROOT, 'win-unpacked', 'resources'),
       asarPath: unpacked ? path.join(unpacked, 'resources', 'app.asar') : path.join(RELEASE_ROOT, 'win-unpacked', 'resources', 'app.asar'),
       unpackedDistIndex: unpacked
@@ -47,12 +48,13 @@ const APP = (() => {
   const unpacked = path.join(RELEASE_ROOT, ARCH === 'x64' ? 'linux-unpacked' : `linux-${ARCH}-unpacked`)
   return {
     appPath: unpacked,
-    binary: path.join(unpacked, 'Liaq'),
+    binary: path.join(unpacked, name),
     resourcesPath: path.join(unpacked, 'resources'),
     asarPath: path.join(unpacked, 'resources', 'app.asar'),
     unpackedDistIndex: path.join(unpacked, 'resources', 'app.asar.unpacked', 'dist', 'index.html')
   }
-})()
+}
+const APP = ['Liaq', 'Hermes'].map(appLayout).find(app => exists(app.binary)) ?? appLayout('Liaq')
 
 const FRESH_SANDBOX_ROOT = path.join(os.tmpdir(), 'hermes-desktop-fresh-install')
 

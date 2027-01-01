@@ -10,7 +10,7 @@ import ssl
 import subprocess
 import sys
 from pathlib import Path
-from hermes_cli.desktop_names import APP_NAMES
+from hermes_cli.desktop_names import APP_NAMES, build_family
 from hermes_cli.colors import Colors, color
 from hermes_cli.config import is_nix_install_method, recommended_update_command_for_method
 from hermes_cli.product_identity import cli_cmd, product_name
@@ -346,7 +346,7 @@ def _desktop_app_bundle() -> Path | None:
     release_dir = Path(project_root_str()) / "apps" / "desktop" / "release"
     candidates: list[Path] = []
     for name in APP_NAMES:  # a current build wins over one left from before the rename
-        if candidates := [p for p in release_dir.glob(f"mac*/{name}.app") if p.is_dir()]:
+        if candidates := [p for p in release_dir.glob("mac*/*.app") if build_family(p.stem) == name and p.is_dir()]:
             break
     return max(candidates, key=lambda p: p.stat().st_mtime) if candidates else None
 
