@@ -124,7 +124,7 @@ def _post_setup_python(spec: dict) -> None:
         _print_warning(f"    {label} install failed: {exc}")
         _info_lines(f"Retry with: {cli_cmd()} tools")
         return
-    _print_success(f"    {label} dependencies ready. Restart {cli_cmd()} to use them.")
+    _print_success(f"    {label} dependencies ready. Restart {cli_cmd().capitalize()} to use them.")
     _info_lines(*spec["on_install"], *spec["always"])
 
 

@@ -2,7 +2,8 @@
 
 Single source of truth for product identity (name, icon, command, description,
 terminal symbol, brand palette, logo asset). Intentionally lightweight:
-standard library only, no import-time side effects, no Hermes runtime imports.
+standard library only at import time, no import-time side effects, no Hermes
+runtime imports at import time (the font probe imports the command resolver lazily).
 Identity (``_LIAQ_COMMAND``) is read fresh on every call with no caching; a bounded
 memo caches only the font-capability probe used by :func:`liaq_glyph`.
 """
@@ -10,7 +11,6 @@ memo caches only the font-capability probe used by :func:`liaq_glyph`.
 from __future__ import annotations
 
 import os
-import shutil
 import subprocess
 from functools import lru_cache
 from typing import Final
@@ -38,18 +38,21 @@ def _mono_font_has_liaq_glyph() -> bool | None:
     """
     if os.name != "posix":
         return None
-    fc_list = shutil.which("fc-list")
-    if not fc_list:
-        return None
     try:
+        from hermes_platform.resolver.core import locate_command
+
+        fc_list = locate_command("fc-list").command
+        if not fc_list:
+            return None
         result = subprocess.run(
-            [fc_list, f":charset={ord(LIAQ_GLYPH):x}", "spacing=mono", "family"],
+            [*fc_list, f":charset={ord(LIAQ_GLYPH):x}", "spacing=mono", "family"],
             capture_output=True,
-            text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=2,
             check=False,
         )
-    except (OSError, subprocess.SubprocessError):
+    except (ImportError, OSError, subprocess.SubprocessError):
         return None
     if result.returncode != 0:
         return None
