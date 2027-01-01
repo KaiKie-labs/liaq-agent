@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -54,7 +55,10 @@ function appLayout(name) {
     unpackedDistIndex: path.join(unpacked, 'resources', 'app.asar.unpacked', 'dist', 'index.html')
   }
 }
-const APP = ['Liaq', 'Hermes'].map(appLayout).find(app => exists(app.binary)) ?? appLayout('Liaq')
+// The active build identity names the app (Liaq, Liaq Light, a canary ...); windows uses its CLI spelling.
+const identity = createRequire(import.meta.url)('../product-identity.cjs')
+const CURRENT_NAME = process.platform === 'win32' ? identity.windowsExecutableName : identity.displayName
+const APP = [CURRENT_NAME, 'Hermes'].map(appLayout).find(app => exists(app.binary)) ?? appLayout(CURRENT_NAME)
 
 const FRESH_SANDBOX_ROOT = path.join(os.tmpdir(), 'hermes-desktop-fresh-install')
 

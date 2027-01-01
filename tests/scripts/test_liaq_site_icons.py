@@ -1,6 +1,7 @@
 """Liaq's docs and web icons are generated from Liaq artwork in the ``--source`` checkout."""
 
 import io
+import shutil
 from pathlib import Path
 
 import pytest
@@ -28,19 +29,20 @@ def test_committed_light_and_dark_logos_show_the_liaq_artwork(rel: str) -> None:
     expected = Image.open(io.BytesIO(generate_icons.target_bytes(art, kind, arg))).convert("RGBA")
     committed = Image.open(REPO / rel).convert("RGBA")
     assert committed.size == expected.size
-    histogram = ImageChops.difference(committed, expected).convert("L").histogram()
-    mean = sum(level * count for level, count in enumerate(histogram)) / sum(histogram)
+    # Per channel, alpha included: a transparent logo with matching colours must not pass.
+    histogram = ImageChops.difference(committed, expected).histogram()
+    mean = sum((i % 256) * count for i, count in enumerate(histogram)) / sum(histogram)
     assert mean < 3, f"{rel} differs from the generated Liaq artwork (mean {mean:.1f}/255)"
 
 
 def test_artwork_comes_from_the_source_argument(tmp_path: Path) -> None:
-    master = tmp_path / generate_icons.LIAQ_MASTER
-    master.parent.mkdir(parents=True)
+    for rel in ("assets", "apps/desktop/public", "apps/desktop/assets"):
+        if (REPO / rel).is_dir():
+            shutil.copytree(REPO / rel, tmp_path / rel, dirs_exist_ok=True)
     svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024">'
            '<rect width="1024" height="1024" fill="#ff0000"/></svg>')
-    master.write_text(svg, encoding="utf-8")
-    art = generate_icons.build_art(REPO)[0]
-    art.source = tmp_path
+    (tmp_path / generate_icons.LIAQ_MASTER).write_text(svg, encoding="utf-8")
+    art = generate_icons.build_art(tmp_path)[0]
 
     assert generate_icons.target_bytes(art, "liaq_svg_copy", None) == svg.encode("utf-8")
     icon = Image.open(io.BytesIO(generate_icons.target_bytes(art, "liaq_png", 32))).convert("RGBA")

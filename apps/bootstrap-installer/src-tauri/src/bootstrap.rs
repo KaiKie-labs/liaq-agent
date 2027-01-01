@@ -266,36 +266,76 @@ pub async fn launch_hermes_desktop(
 /// <os>-unpacked/<exe>).
 pub(crate) fn resolve_hermes_desktop_exe(install_root: &std::path::Path) -> Option<PathBuf> {
     let release_dir = install_root.join("apps").join("desktop").join("release");
-    desktop_exe_candidates(std::env::consts::OS, cfg!(target_arch = "aarch64"))
+    find_desktop_exe(&release_dir, std::env::consts::OS, cfg!(target_arch = "aarch64"))
+}
+/// 0 for a `Liaq` build name, 1 for a pre-rename `Hermes` one. Mirrors `hermes_cli/desktop_names.py`:
+/// `Liaq`, `Liaq Light`, `Liaq Agent`, plus ` Canary` or a short commit; Windows also `liaq-canary`.
+fn build_family(name: &str) -> Option<usize> {
+    let commit =
+        |s: &str| s.len() == 7 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+    for (family, (app, cli)) in [("Liaq", "liaq"), ("Hermes", "hermes")]
         .into_iter()
-        .map(|(subdir, exe)| release_dir.join(subdir).join(exe))
-        .find(|p| p.exists())
+        .enumerate()
+    {
+        let matched = if let Some(rest) = name.strip_prefix(app) {
+            let rest = rest
+                .strip_prefix(" Light")
+                .or_else(|| rest.strip_prefix(" Agent"))
+                .unwrap_or(rest);
+            rest.is_empty() || rest == " Canary" || rest.strip_prefix(' ').is_some_and(commit)
+        } else if let Some(rest) = name.strip_prefix(cli) {
+            let rest = rest.strip_prefix("-light").unwrap_or(rest);
+            rest.is_empty() || rest == "-canary" || rest.strip_prefix('-').is_some_and(commit)
+        } else {
+            false
+        };
+        if matched {
+            return Some(family);
+        }
+    }
+    None
 }
 
-/// Unpacked-app candidates in preference order. Architecture is decided before the name, so a
-/// runnable `Hermes` build beats a `Liaq` build for another CPU.
-fn desktop_exe_candidates(os: &str, arm: bool) -> Vec<(&'static str, &'static str)> {
+/// Entries of `dir` that are desktop builds, current name first. `suffix` is the extension they carry.
+fn builds_in(dir: &Path, suffix: &str) -> Vec<PathBuf> {
+    let mut found: Vec<(usize, String, PathBuf)> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| {
+            let file = entry.file_name().into_string().ok()?;
+            let name = file.strip_suffix(suffix)?;
+            Some((build_family(name)?, name.to_string(), entry.path()))
+        })
+        .collect();
+    found.sort();
+    found.into_iter().map(|(_, _, path)| path).collect()
+}
+
+/// Architecture is decided before the name, so a runnable `Hermes` build beats a `Liaq` build for
+/// another CPU.
+fn find_desktop_exe(release_dir: &Path, os: &str, arm: bool) -> Option<PathBuf> {
     // electron-builder names the x64 dirs `mac` / `linux-unpacked` and suffixes every other arch (#94703).
-    let (x64, arm64, names): (&str, &str, [&str; 2]) = match os {
-        "windows" => (
-            "win-unpacked",
-            "win-arm64-unpacked",
-            ["Liaq.exe", "Hermes.exe"],
-        ),
-        "macos" => ("mac", "mac-arm64", ["Liaq", "Hermes"]),
-        _ => ("linux-unpacked", "linux-arm64-unpacked", ["Liaq", "hermes"]),
+    let (x64, arm64, suffix) = match os {
+        "windows" => ("win-unpacked", "win-arm64-unpacked", ".exe"),
+        "macos" => ("mac", "mac-arm64", ""),
+        _ => ("linux-unpacked", "linux-arm64-unpacked", ""),
     };
     let dirs = if arm { [arm64, x64] } else { [x64, arm64] };
     dirs.into_iter()
-        .flat_map(|dir| names.into_iter().map(move |name| (dir, name)))
-        .map(|(dir, name)| match (os, dir, name) {
-            ("macos", "mac", "Liaq") => ("mac/Liaq.app/Contents/MacOS", name),
-            ("macos", "mac", _) => ("mac/Hermes.app/Contents/MacOS", name),
-            ("macos", _, "Liaq") => ("mac-arm64/Liaq.app/Contents/MacOS", name),
-            ("macos", _, _) => ("mac-arm64/Hermes.app/Contents/MacOS", name),
-            _ => (dir, name),
+        .map(|dir| release_dir.join(dir))
+        .find_map(|dir| {
+            if os == "macos" {
+                builds_in(&dir, ".app")
+                    .into_iter()
+                    .flat_map(|app| builds_in(&app.join("Contents").join("MacOS"), ""))
+                    .find(|exe| exe.is_file())
+            } else {
+                builds_in(&dir, suffix)
+                    .into_iter()
+                    .find(|exe| exe.is_file())
+            }
         })
-        .collect()
 }
 
 /// One launch may ever run per process: a success exits the installer, and a
@@ -1297,21 +1337,43 @@ fn truncate(s: &str, max: usize) -> String {
 mod tests {
 
     #[test]
-    fn desktop_candidates_prefer_the_host_arch_over_the_current_name() {
-        for (os, arm) in [
-            ("windows", false),
-            ("windows", true),
-            ("macos", false),
-            ("linux", true),
+    fn desktop_exe_lookup_covers_every_build_name_and_prefers_the_host_arch() {
+        let root = std::env::temp_dir().join(format!("liaq-desktop-exe-{}", std::process::id()));
+        let touch = |relative: &str| {
+            let path = root.join(relative);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, b"app").unwrap();
+            path
+        };
+        for name in [
+            "Liaq",
+            "Liaq Light",
+            "Liaq Agent",
+            "Liaq Canary",
+            "Liaq 1a2b3c4",
+            "liaq-light-canary",
+            "Hermes",
         ] {
-            let list = desktop_exe_candidates(os, arm);
-            let is_arm_dir = |c: &(&str, &str)| c.0.contains("arm64");
-            assert!(
-                list[..2].iter().all(|c| is_arm_dir(c) == arm),
-                "{os} {list:?}"
+            let _ = std::fs::remove_dir_all(&root);
+            let exe = touch(&format!("win-unpacked/{name}.exe"));
+            assert_eq!(
+                super::find_desktop_exe(&root, "windows", false),
+                Some(exe),
+                "{name}"
             );
-            assert!(list[0].1.starts_with("Liaq"), "{os} {list:?}");
         }
+        let _ = std::fs::remove_dir_all(&root);
+        touch("linux-unpacked/chrome-sandbox");
+        let legacy = touch("linux-unpacked/hermes");
+        let foreign = touch("linux-arm64-unpacked/Liaq");
+        assert_eq!(super::find_desktop_exe(&root, "linux", false), Some(legacy));
+        assert_eq!(super::find_desktop_exe(&root, "linux", true), Some(foreign));
+        let updated = touch("mac/Hermes.app/Contents/MacOS/Liaq Light");
+        assert_eq!(
+            super::find_desktop_exe(&root, "macos", false),
+            Some(updated)
+        );
+        std::fs::remove_dir_all(&root).unwrap();
     }
     #[test]
     fn gateway_stage_carries_the_service_choice_and_other_stages_none() {
