@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import io
 import os
+import shutil
 import stat
 import struct
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -1518,6 +1520,16 @@ def test_exec_keeps_build_then_launch_when_no_packaged_app(tmp_path, xdg_home, m
 
     assert exec_line.endswith("desktop")
     assert "--skip-build" not in exec_line
+
+
+def test_module_loads_on_its_own_for_the_nix_desktop_build(tmp_path):
+    """nix/desktop.nix copies this one file out and imports it to read DESKTOP_ENTRY_NAME."""
+    shutil.copy(lde.__file__, tmp_path / "linux_desktop_entry.py")
+    out = subprocess.run(
+        [sys.executable, "-I", "-c", "import sys; sys.path.insert(0, sys.argv[1]); "
+         "from linux_desktop_entry import DESKTOP_ENTRY_NAME; print(DESKTOP_ENTRY_NAME)", str(tmp_path)],
+        capture_output=True, text=True, timeout=60, check=False)
+    assert out.stdout.strip() == lde.DESKTOP_ENTRY_NAME, out.stderr
 
 
 @pytest.mark.platforms("linux")

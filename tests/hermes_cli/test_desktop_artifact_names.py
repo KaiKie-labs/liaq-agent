@@ -75,7 +75,8 @@ def test_every_build_identity_name_is_recognised(variant, build):
     script = ("const i = require('./apps/desktop/product-identity.cjs');"
               "process.stdout.write(JSON.stringify([i.displayName, i.windowsExecutableName]))")
     env = {"PATH": os.environ["PATH"], "HERMES_DESKTOP_VARIANT": variant, **build}
-    out = subprocess.run(["node", "-e", script], cwd=REPO, capture_output=True, text=True, check=True, env=env)
+    out = subprocess.run(["node", "-e", script], cwd=REPO, capture_output=True, text=True, encoding="utf-8",
+                         timeout=60, check=True, env=env)
     assert [build_family(name) for name in json.loads(out.stdout)] == ["Liaq", "Liaq"]
 
 

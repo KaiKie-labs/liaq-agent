@@ -22,7 +22,6 @@ import time
 from pathlib import Path
 from typing import Callable, Mapping, Optional
 
-from hermes_cli.desktop_names import build_family
 
 # Identity the packaged app claims for its window: electron-builder bakes product-identity.cjs's
 # `appId` into extraMetadata.desktopName, and Electron hands that string to the compositor
@@ -160,6 +159,9 @@ def _desktop_argv_tail(project_root: Optional[Path]) -> list[str]:
     if project_root is None:
         return ["desktop"]
     release = project_root / "apps" / "desktop" / "release"
+    # Imported here: nix/desktop.nix loads this file on its own, without the hermes_cli package.
+    from hermes_cli.desktop_names import build_family
+
     packaged = any(
         build_family(path.name)
         for dist in ("linux-unpacked", "linux-arm64-unpacked")
