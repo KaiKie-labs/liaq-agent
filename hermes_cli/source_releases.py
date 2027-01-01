@@ -48,6 +48,13 @@ def default_repository() -> str:
     return LIAQ_REPOSITORY if is_liaq() else OFFICIAL_REPOSITORY
 
 
+def install_script_url(name: str) -> str:
+    """Where the running product's ``install.sh`` / ``install.ps1`` is published."""
+    if is_liaq():
+        return f"https://raw.githubusercontent.com/{LIAQ_REPOSITORY}/main/scripts/{name}"
+    return f"https://hermes-agent.nousresearch.com/{name}"
+
+
 @dataclass(frozen=True)
 class SourceTarget:
     """A pinned source build or an explicitly declared source-branch delivery."""

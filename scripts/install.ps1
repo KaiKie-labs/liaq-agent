@@ -12,8 +12,8 @@
 #   -NoGatewayService     do not install the background service; the choice
 #                         is saved
 #   -ProtocolVersion      print the stage protocol version
-#   -Product hermes|liaq  product to install. hermes (default) preserves the
-#                         upstream Hermes experience; liaq installs Liaq Runtime
+#   -Product liaq|hermes  product to install. hermes keeps the
+#                         upstream Hermes experience; liaq (default) installs Liaq Runtime
 #                         (Liaq-branded banner, %LOCALAPPDATA%\liaq default home,
 #                         `liaq` command). Also $env:HERMES_INSTALL_PRODUCT.
 #   -SkipBrowser          do not install the browser (Chromium); remembered by
@@ -38,7 +38,7 @@ param(
     # The product to install: hermes (the default, preserving the upstream Hermes
     # experience) or liaq (Liaq Runtime). Controls branding, the default data
     # directory, the launcher name, and help text. Also $env:HERMES_INSTALL_PRODUCT.
-    [string]$Product = $(if ($env:HERMES_INSTALL_PRODUCT) { $env:HERMES_INSTALL_PRODUCT } else { "hermes" }),
+    [string]$Product = $(if ($env:HERMES_INSTALL_PRODUCT) { $env:HERMES_INSTALL_PRODUCT } else { "liaq" }),
     [string]$HermesHome = $(if ($env:HERMES_HOME) { $env:HERMES_HOME } else { "$env:LOCALAPPDATA\hermes" }),
     [string]$InstallDir = $(if ($env:HERMES_HOME) { "$env:HERMES_HOME\hermes-agent" } else { "$env:LOCALAPPDATA\hermes\hermes-agent" }),
     [switch]$Manifest,

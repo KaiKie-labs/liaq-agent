@@ -1566,7 +1566,7 @@ export const en: Translations = {
       sshErrHostKey:
         'The host key has CHANGED since you last connected. Verify this is expected, then run ssh-keygen -R <host> and reconnect.',
       sshErrNotInstalled:
-        'Liaq is not installed on the remote host. Install it there (curl -fsSL https://hermes-agent.nousresearch.com/install.sh | sh) or set the Liaq path.',
+        'Liaq is not installed on the remote host. Install it there (curl -fsSL https://raw.githubusercontent.com/KaiKie-labs/liaq-agent/main/scripts/install.sh | sh) or set the Liaq path.',
       sshErrPlatform:
         'Unsupported remote platform. Liaq Desktop SSH mode supports Linux, macOS, and Windows remote hosts.',
       sshErrTimeout: 'SSH connection timed out. The host may be unreachable or asleep.',

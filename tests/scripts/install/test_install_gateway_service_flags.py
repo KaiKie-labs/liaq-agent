@@ -27,7 +27,7 @@ def _run_stage(tmp_path: Path, stage: str, *flags: str, hermes_exit: int = 0,
     bin_dir = install / ".hermes" / "bin"
     bin_dir.mkdir(parents=True)
     log = tmp_path / "argv.log"
-    fake = bin_dir / "hermes"
+    fake = bin_dir / "liaq"
     status = json.dumps({"enabled": enabled}, separators=(",", ":"))
     fake.write_text(f'#!/bin/sh\necho "$*" >> {shlex.quote(str(log))}\n'
                     f'case "$*" in "{STATUS}") echo {shlex.quote(status)}; exit 0 ;; esac\n'
@@ -35,7 +35,7 @@ def _run_stage(tmp_path: Path, stage: str, *flags: str, hermes_exit: int = 0,
     fake.chmod(0o700)
     args = " ".join(shlex.quote(f) for f in (*flags, "--json", "--manifest"))
     script = f"source {shlex.quote(INSTALL_SH.as_posix())} {args} >/dev/null\nrun_stage {stage}\n"
-    env = dict(os.environ, HOME=tmp_path.as_posix(), HERMES_HOME=(tmp_path / "home").as_posix(),
+    env = dict(os.environ, HOME=tmp_path.as_posix(), LIAQ_HOME=(tmp_path / "home").as_posix(),
                HERMES_INSTALL_DIR=install.as_posix())
     result = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True,
                             timeout=60, check=False, stdin=subprocess.DEVNULL)
@@ -72,7 +72,7 @@ def test_opt_in_that_leaves_login_start_off_says_so_without_failing(tmp_path, he
                                hermes_exit=hermes_exit, enabled=enabled)
     assert result.returncode == 0, result.stderr
     assert calls == ([INSTALL] if hermes_exit else [INSTALL, STATUS])
-    assert "hermes gateway install" in result.stdout
+    assert "liaq gateway install" in result.stdout
     assert _frame(result) == {"ok": True, "stage": "gateway", "skipped": False,
                               "reason": "gateway service not enabled"}
 
