@@ -108,6 +108,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/source-driver.sh"
 installed_app() {
   local cand
   for cand in \
+    "$INSTALL_DIR/apps/desktop/release/mac-arm64/Liaq.app" \
+    "$INSTALL_DIR/apps/desktop/release/mac/Liaq.app" \
     "$INSTALL_DIR/apps/desktop/release/mac-arm64/Hermes.app" \
     "$INSTALL_DIR/apps/desktop/release/mac/Hermes.app" \
     "/Applications/Hermes.app"; do
