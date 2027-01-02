@@ -53,6 +53,20 @@ function previousProduct() {
   return out
 }
 
+test.each(['liaq', 'hermes'])('replaces an output stamped by a %s build and stamps it liaq', async product => {
+  const out = previousProduct()
+  writeFileSync(join(out, '.hermes-product'), `${product}-frontend-product-v1\n`)
+  await withProduct(out, staged => writeFileSync(join(staged, 'new.txt'), 'new'))
+  expect(readFileSync(join(out, '.hermes-product'), 'utf8')).toBe('liaq-frontend-product-v1\n')
+})
+
+test('refuses to replace a directory another owner stamped', async () => {
+  const out = previousProduct()
+  writeFileSync(join(out, '.hermes-product'), 'someone-else-v1\n')
+  await expect(withProduct(out, () => {})).rejects.toThrow(/not builder-owned/)
+  expect(readFileSync(join(out, 'old.txt'), 'utf8')).toBe('old')
+})
+
 test('a held staging tree publishes once the scanner lets go', async () => {
   const out = previousProduct()
   let staged

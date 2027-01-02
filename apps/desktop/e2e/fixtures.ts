@@ -470,17 +470,25 @@ export async function setupDeadBackend(options: DeadBackendOptions = {}): Promis
  * electron-builder's output layout under release/.
  */
 function resolvePackagedBinaryPath(): string {
-  if (process.platform === 'win32') {
-    return path.join(RELEASE_ROOT, 'win-unpacked', 'Hermes.exe')
+  const arch = process.arch === 'arm64' ? 'arm64' : 'x64'
+
+  const layout = (name: string): string => {
+    if (process.platform === 'win32') {
+      return path.join(RELEASE_ROOT, 'win-unpacked', `${name}.exe`)
+    }
+
+    if (process.platform === 'darwin') {
+      return path.join(RELEASE_ROOT, `mac-${arch}`, `${name}.app`, 'Contents', 'MacOS', name)
+    }
+
+    return path.join(RELEASE_ROOT, 'linux-unpacked', name)
   }
 
-  if (process.platform === 'darwin') {
-    const arch = process.arch === 'arm64' ? 'arm64' : 'x64'
+  // Current name first; a pre-rename build is still usable.
+  const current = layout('Liaq')
+  const legacy = [layout('Hermes'), ...(process.platform === 'linux' ? [layout('hermes')] : [])]
 
-    return path.join(RELEASE_ROOT, `mac-${arch}`, 'Hermes.app', 'Contents', 'MacOS', 'Hermes')
-  }
-
-  return path.join(RELEASE_ROOT, 'linux-unpacked', 'hermes')
+  return [current, ...legacy].find(candidate => fs.existsSync(candidate)) ?? current
 }
 
 export const PACKAGED_BINARY_PATH = resolvePackagedBinaryPath()

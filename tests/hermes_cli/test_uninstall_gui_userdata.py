@@ -70,3 +70,14 @@ def test_uninstall_desktop_userdata_kept_unless_full(homes, full_uninstall):
         remove_profiles=False, named_profiles=[])
     assert violations == []
     assert (userdata / "connections.json").exists() is not full_uninstall
+
+
+def test_full_removal_covers_userdata_from_before_the_rename(homes):
+    home, project_root, userdata, violations = homes
+    legacy = userdata.with_name("Hermes")
+    legacy.mkdir()
+    uninstall._perform_uninstall(
+        project_root=project_root, hermes_home=home, full_uninstall=True,
+        remove_profiles=False, named_profiles=[])
+    assert violations == []
+    assert not legacy.exists() and not userdata.exists()

@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import io
 import os
+import shutil
 import stat
 import struct
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -1518,3 +1520,45 @@ def test_exec_keeps_build_then_launch_when_no_packaged_app(tmp_path, xdg_home, m
 
     assert exec_line.endswith("desktop")
     assert "--skip-build" not in exec_line
+
+
+def test_module_loads_on_its_own_for_the_nix_desktop_build(tmp_path):
+    """nix/desktop.nix copies this one file out and imports it to read DESKTOP_ENTRY_NAME."""
+    shutil.copy(lde.__file__, tmp_path / "linux_desktop_entry.py")
+    out = subprocess.run(
+        [sys.executable, "-I", "-c", "import sys; sys.path.insert(0, sys.argv[1]); "
+         "from linux_desktop_entry import DESKTOP_ENTRY_NAME; print(DESKTOP_ENTRY_NAME)", str(tmp_path)],
+        capture_output=True, text=True, timeout=60, check=False)
+    assert out.stdout.strip() == lde.DESKTOP_ENTRY_NAME, out.stderr
+
+
+@pytest.mark.platforms("linux")
+def test_uninstalling_only_a_pre_rename_entry_refreshes_the_menu_cache(tmp_path, monkeypatch):
+    from hermes_cli import gui_uninstall
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    entry = tmp_path / "data" / "applications" / "Hermes.desktop"
+    entry.parent.mkdir(parents=True)
+    entry.write_text("[Desktop Entry]\n", encoding="utf-8")
+    refreshed = []
+    monkeypatch.setattr(lde, "refresh_desktop_databases", lambda directory: refreshed.append(directory) or [])
+
+    assert entry in gui_uninstall.uninstall_gui(tmp_path / "hermes")
+    assert refreshed == [entry.parent]
+
+
+@pytest.mark.platforms("linux")
+def test_previous_app_id_entry_becomes_a_hidden_alias(tmp_path, monkeypatch):
+    """Pins made against the pre-rename app-id entry keep resolving, without a second menu item."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg-data"))
+    old = tmp_path / "xdg-data" / "applications" / "com.nousresearch.hermes.desktop"
+    old.parent.mkdir(parents=True)
+    old.write_text("[Desktop Entry]\nType=Application\nName=Hermes\nExec=hermes desktop\n", encoding="utf-8")
+
+    entry = lde.install_desktop_entry(_make_project(tmp_path))
+
+    assert entry is not None and entry.name == "com.liaq.liaq.desktop"
+    assert "NoDisplay=true" in old.read_text(encoding="utf-8")

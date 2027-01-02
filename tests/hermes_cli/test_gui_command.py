@@ -339,19 +339,25 @@ def test_gui_close_preview_flag_forwards_to_packaged_exe(tmp_path, monkeypatch):
         assert launched == [[str(packaged_exe), "--close-preview"]]
 
 
-@pytest.mark.parametrize("exists,platform", [(True, "darwin"), (False, "darwin"), (True, "linux")])
-def test_launch_installed_macos_desktop_app_gates_on_bundle_and_platform(tmp_path, monkeypatch, exists, platform):
-    monkeypatch.setattr(main_desktop.sys, "platform", platform)
-    exe = Path("/Applications/Hermes.app/Contents/MacOS/Hermes")
-    monkeypatch.setattr(main_desktop.Path, "is_file", lambda self: exists if self == exe else Path.is_file(self))
+@pytest.mark.platforms("macos")
+@pytest.mark.parametrize("exists", [True, False])
+@pytest.mark.parametrize("name", ["Liaq", "Hermes"])
+def test_launch_installed_macos_desktop_app_gates_on_bundle(monkeypatch, exists, name):
+    exe = Path(f"/Applications/{name}.app/Contents/MacOS/{name}")
+    # Only the parametrized app exists, whatever is installed on the machine running this.
+    monkeypatch.setattr(main_desktop.Path, "is_file", lambda self: exists and self == exe)
+    monkeypatch.setattr(main_desktop.Path, "glob", lambda self, pattern: [exe] if exists and self == exe.parent else [])
     calls = []
-    if exists and platform == "darwin":
-        from hermes_cli import bundled_app
-        monkeypatch.setattr(bundled_app, "launch_detached", lambda argv, **kw: calls.append(argv) or 4321)
+    from hermes_cli import bundled_app
+    monkeypatch.setattr(bundled_app, "launch_detached", lambda argv, **kw: calls.append(argv) or 4321)
 
-    assert main_desktop._launch_installed_macos_desktop_app() is (exists and platform == "darwin")
-    if exists and platform == "darwin":
-        assert calls == [[str(exe)]]
+    assert main_desktop._launch_installed_macos_desktop_app() is exists
+    assert calls == ([[str(exe)]] if exists else [])
+
+
+@pytest.mark.platforms("not macos")
+def test_launch_installed_macos_desktop_app_is_macos_only():
+    assert main_desktop._launch_installed_macos_desktop_app() is False
 
 
 # ── Content-hash stamp tests ──────────────────────────────────────────

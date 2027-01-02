@@ -21,8 +21,10 @@ import time as _time_mod
 
 from pathlib import Path
 from typing import Callable, Optional
+from hermes_cli.desktop_names import APP_NAMES, build_family, is_mac_executable, mac_executable
 from hermes_cli.desktop_console import desktop_console_output, desktop_launch_notice
 from hermes_platform.host import facts
+from hermes_platform.host.facts import native_arch
 
 # Log-record parity with the origin module.
 logger = logging.getLogger("hermes_cli.main")
@@ -163,20 +165,19 @@ def _desktop_packaged_executable_in(release_dir: Path) -> Optional[Path]:
     stage-and-swap staging dir (#86443).
     """
     if sys.platform == "darwin":
-        candidates = list(release_dir.glob("mac*/Hermes.app/Contents/MacOS/Hermes"))
+        pattern, suffix = "mac*/*.app/Contents/MacOS/*", ""
     elif sys.platform == "win32":
-        candidates = [
-            release_dir / d / "Hermes.exe" for d in ("win-unpacked", "win-ia32-unpacked", "win-arm64-unpacked")
-        ]
+        pattern, suffix = "win*-unpacked/*.exe", ".exe"
     else:
-        candidates = [
-            release_dir / d / n for d in ("linux-unpacked", "linux-arm64-unpacked") for n in ("hermes", "Hermes")
-        ]
-
-    existing = [p for p in candidates if p.exists()]
-    if not existing:
+        pattern, suffix = "linux*-unpacked/*", ""
+    found: dict[str, list[Path]] = {}
+    for path in release_dir.glob(pattern):
+        if family := build_family(path.name.removesuffix(suffix)):
+            found.setdefault(family, []).append(path)
+    builds = [found[name] for name in APP_NAMES if name in found]  # current family first
+    if not builds:
         return None
-    if sys.platform == "win32" and len(existing) > 1:
+    if sys.platform == "win32" and sum(map(len, builds)) > 1:
         # A stale win-arm64-unpacked next to the real win-unpacked: picking by
         # mtime can hand a wrong-architecture Hermes.exe to the launcher. Prefer
         # candidates whose PE machine matches the host; mtime when none parse.
@@ -184,10 +185,17 @@ def _desktop_packaged_executable_in(release_dir: Path) -> Optional[Path]:
         # experiment next to the real win-unpacked). Picking purely by mtime can then hand a
         # wrong-architecture Hermes.exe to the launcher, which Windows rejects with "This app can't run on
         # your computer" (#69179).
+        # Architecture is decided before the name: a runnable Hermes.exe beats a foreign Liaq.exe.
         expected = _expected_windows_pe_machines()
-        matching = [p for p in existing if _pe_machine_or_none(p) in expected]
-        if matching:
-            existing = matching
+        matching = [[p for p in found if _pe_machine_or_none(p) in expected] for found in builds]
+        builds = [found for found in matching if found] or builds
+    elif sys.platform != "win32":
+        # Same rule elsewhere: electron-builder marks non-x64 output dirs ``mac-arm64`` / ``linux-arm64-unpacked``.
+        host_is_arm = native_arch() == "arm64"
+        native = [[p for p in family if ("arm64" in p.relative_to(release_dir).parts[0]) == host_is_arm]
+                  for family in builds]
+        builds = [family for family in native if family] or builds
+    existing = builds[0]  # a current build wins over one left from before the rename
     return max(existing, key=lambda p: p.stat().st_mtime)
 
 
@@ -973,7 +981,7 @@ def _running_macos_app_bundles() -> set[Path]:
     bundles: set[Path] = set()
     for proc in psutil.process_iter(["exe"]):
         exe = proc.info.get("exe") or ""
-        if exe.endswith("/Contents/MacOS/Hermes"):
+        if is_mac_executable(exe):
             bundles.add(Path(exe).resolve().parents[2])
     return bundles
 
@@ -1104,7 +1112,7 @@ def _installed_desktop_launch_target(desktop_dir: Path, packaged_executable: Pat
     rebuilt_hash = _app_asar_hash(packaged_executable.parents[2])
     for app in _installed_desktop_apps():
         if rebuilt_hash is not None and _app_asar_hash(app) == rebuilt_hash:
-            return app / "Contents" / "MacOS" / "Hermes"
+            return mac_executable(app)
     return packaged_executable
 
 
@@ -1656,15 +1664,16 @@ def _site_packages_install_kind(project_root: Path) -> Optional[str]:
 
 
 def _launch_installed_macos_desktop_app() -> bool:
-    """Launch a separately installed ``/Applications/Hermes.app``, if present.
+    """Launch a separately installed desktop app in ``/Applications``, if present.
 
     Returns True only when the app bundle exists and a detached launch was
     started — the caller then exits without touching the build ladder.
     """
     if sys.platform != "darwin":
         return False
-    executable = Path("/Applications/Hermes.app/Contents/MacOS/Hermes")
-    if not executable.is_file():
+    executable = next((exe for name in APP_NAMES
+                       if (exe := mac_executable(Path(f"/Applications/{name}.app"))).is_file()), None)
+    if executable is None:
         return False
     from hermes_cli.bundled_app import launch_detached
 

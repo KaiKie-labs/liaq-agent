@@ -828,6 +828,19 @@ export function skinIsLight(colors: SkinColors, env: NodeJS.ProcessEnv = process
   return authored === null ? detectLightMode(env) : authored >= LUMA_LIGHT_THRESHOLD
 }
 
+// The contrast guard checks what is really behind the text: a skin's own background, else the terminal's.
+function contrastBackground(skinBg: string | null, isLight: boolean): string {
+  return skinBg ?? referenceBackground(isLight)
+}
+
+// With no skin colours and no known terminal background, fromSkin must rebuild the base palette, so it
+// mixes against that palette's canvas. A reported terminal background always wins: nothing repaints it.
+function canvasFor(colors: SkinColors, isLight: boolean): string {
+  const known = backgroundLuminance((process.env.HERMES_TUI_BACKGROUND ?? '').trim()) !== null
+
+  return Object.keys(colors).length || known ? referenceBackground(isLight) : (isLight ? LIGHT_SEEDS : DARK_SEEDS).bg
+}
+
 export function fromSkin(
   colors: SkinColors,
   branding: SkinBranding,
@@ -842,8 +855,8 @@ export function fromSkin(
   // itself into HERMES_TUI_BACKGROUND. See #applySkin / syncThemeToTerminalBackground).
   const skinBg = authoredBackground(colors['background'])
   const isLight = skinIsLight(colors)
-  const bg = skinBg ?? referenceBackground(isLight)
   const base = isLight ? LIGHT_SEEDS : DARK_SEEDS
+  const bg = skinBg ?? canvasFor(colors, isLight)
   const d = isLight ? LIGHT_THEME : DARK_THEME
   const c = (k: string) => colors[k]
 
@@ -930,7 +943,7 @@ export function fromSkin(
   //    normalization (below) instead.
   const adapted = shouldNormalizeAnsiLightTheme(process.env, isLight)
     ? assembled
-    : adaptColorsToBackground(assembled, isLight, derived, bg)
+    : adaptColorsToBackground(assembled, isLight, derived, contrastBackground(skinBg, isLight))
 
   return normalizeThemeForAnsiLightTerminal(
     {

@@ -8,8 +8,12 @@ English identifiers; only labels/descriptions are translated."""
 
 from __future__ import annotations
 
+import logging
+
 from agent.i18n import t
 from hermes_cli.product_identity import is_liaq
+
+logger = logging.getLogger(__name__)
 
 _RULE = "─" * 41
 
@@ -174,6 +178,7 @@ class CLIBillingMixin:
             from agent.billing_usage import build_usage_model
             return build_usage_model()
         except Exception:
+            logger.debug("billing: _try_usage_model fell back", exc_info=True)
             return None
 
     def _usage_bar_lines(self, usage, plan_name) -> list:
@@ -216,6 +221,7 @@ class CLIBillingMixin:
             from hermes_cli.auth import step_up_nous_billing_scope
             granted = step_up_nous_billing_scope(open_browser=True)
         except Exception as exc:
+            logger.debug("billing: _step_up_remote_spending fell back", exc_info=True)
             print(f"  {t('cli.billing.couldnt_allow_remote_spending', error=exc)}")
             return False
         if not granted:
@@ -237,11 +243,13 @@ class CLIBillingMixin:
             if _is_remote_session() or not _can_open_graphical_browser():
                 return False
         except Exception:
-            pass  # guard unavailable → plain best-effort open
+            # guard unavailable → plain best-effort open
+            logger.debug("billing: _open_url_in_browser fell back", exc_info=True)
         try:
             import webbrowser
             return bool(webbrowser.open(url))
         except Exception:
+            logger.debug("billing: _open_url_in_browser fell back", exc_info=True)
             return False
 
     def _open_or_print_url(self, url) -> None:
@@ -353,7 +361,7 @@ class CLIBillingMixin:
                              when=_d(t("cli.subscription.scheduled_when", when=_when))))
             self._dim(t("cli.subscription.keep_until_then", plan=_from))
             _cprint("")
-        _cprint(f"  {("𝕷" if is_liaq() else "☤")} {_b(status)}")
+        _cprint(f"  {'𝕷' if is_liaq() else '☤'} {_b(status)}")
         print(f"  {_RULE}")
         for _bar_ln in self._usage_bar_lines(usage, plan_name):
             print(_bar_ln)
@@ -435,6 +443,7 @@ class CLIBillingMixin:
                 self._write_osc52_clipboard(manage_url)
                 print(f"  {t('cli.subscription.copied', url=manage_url)}")
             except Exception:
+                logger.debug("billing: _subscription_open_portal fell back", exc_info=True)
                 print(f"  {t('cli.subscription.manage_url', url=manage_url)}")
         else:
             print(f"  {t('cli.billing.cancelled_yellow')}")
@@ -533,7 +542,7 @@ class CLIBillingMixin:
                 if _c is not None and _c.resolved_via in ("subPin", "customerDefault"):
                     _card_line = t("cli.subscription.named_card_on_subscription_charged", card=_c.masked)
             except Exception:
-                pass
+                logger.debug("billing: _subscription_preview_and_confirm fell back", exc_info=True)
             self._dim(_card_line)
             pay_label = (t("cli.subscription.choice_pay_and_upgrade", amount=_amt) if _amt
                          else t("cli.subscription.choice_upgrade_now_prorated"))
@@ -641,12 +650,13 @@ class CLIBillingMixin:
             from hermes_cli import nous_billing as _nb
             _nb.invalidate_cached_token()
         except Exception:
-            pass
+            logger.debug("billing: _subscription_handle_scope_required fell back", exc_info=True)
         # Re-fetch fresh state, then replay the held action ONCE (allow_stepup=False).
         from agent.subscription_view import build_subscription_state
         try:
             fresh = build_subscription_state()
         except Exception:
+            logger.debug("billing: _subscription_handle_scope_required fell back", exc_info=True)
             fresh = state
         if retry[0] == "preview":
             self._subscription_preview_and_confirm(fresh, retry[1], allow_stepup=False)
@@ -799,6 +809,7 @@ class CLIBillingMixin:
                 try:
                     fresh = build_billing_state()
                 except Exception:
+                    logger.debug("billing: _billing_add_card_flow fell back", exc_info=True)
                     fresh = None
                 if fresh is not None and fresh.logged_in:
                     state = fresh
@@ -852,6 +863,7 @@ class CLIBillingMixin:
             try:
                 amount = Decimal(choice)
             except Exception:
+                logger.debug("billing: _billing_buy_flow fell back", exc_info=True)
                 print(f"  {t('cli.billing.invalid_selection')}")
                 return
         self._billing_confirm_and_charge(state, amount)

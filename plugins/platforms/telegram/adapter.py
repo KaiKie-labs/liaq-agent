@@ -3814,7 +3814,9 @@ class TelegramAdapter(TelegramContactMixin, TelegramHeldInboundMixin, TelegramRe
         """Send an inline-keyboard Yes/No prompt for the gateway ``/update`` watcher."""
         def build():
             default_hint = t("platform.telegram.prompt.default_hint", default=default) if default else ""
-            text = self.format_message(f"{( '𝕷' if is_liaq() else '☤') } *{t('platform.telegram.prompt.update_header')}*")
+            icon = "𝕷" if is_liaq() else "☤"
+            text = self.format_message(
+                f"{icon} *{t('platform.telegram.prompt.update_header')}*\n\n{prompt}{default_hint}")
             counter = getattr(self, "_update_prompt_counter", None)
             if counter is None:
                 counter = prompt_id_counter()
