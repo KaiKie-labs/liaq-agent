@@ -70,13 +70,14 @@ class TestLiaqHomeResolution:
         assert home == liaq_env["tmp_path"] / ".hermes"
 
     def test_liaq_no_env_uses_platform_default(self, liaq_env, monkeypatch):
-        """liaq with neither HERMES_HOME nor LIAQ_HOME uses platform default."""
-        # We can't easily test the entry point without deps, so test the logic
-        # by simulating what liaq_cli.main does
+        """hermes_constants platform default is unaffected by _LIAQ_COMMAND alone."""
+        # This simulates home resolution WITHOUT the liaq_cli.main preamble: the real
+        # ``liaq`` entry point re-homes HERMES_HOME to ~/.liaq (or %LOCALAPPDATA%\liaq)
+        # when LIAQ_HOME is unset — pinned by test_liaq_hermes_home_only below and
+        # tests/hermes_cli/test_liaq_installer.py. Here we verify the constant layer
+        # itself still resolves to the platform default.
         monkeypatch.setenv("_LIAQ_COMMAND", "1")
-        # When LIAQ_HOME not set, liaq_cli.main does NOT modify HERMES_HOME
-        # So it falls back to platform default
-        
+
         from hermes_constants import get_hermes_home
         hc = _reload_hermes_constants()
         

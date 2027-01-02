@@ -4,10 +4,13 @@
 This is a thin wrapper that establishes the 'liaq' command identity
 and LIAQ_HOME handling before delegating to the shared hermes_cli implementation.
 
-The LIAQ_HOME environment variable takes precedence over HERMES_HOME for the
-liaq command, allowing a separate home directory when explicitly configured.
-When LIAQ_HOME is not set, HERMES_HOME is used as a fallback, preserving
-compatibility with existing Hermes installations.
+The LIAQ_HOME environment variable takes precedence for the liaq command, allowing
+a separate home directory when explicitly configured. When LIAQ_HOME is not set,
+liaq uses its own product default (~/.liaq, or %LOCALAPPDATA%\\liaq on Windows);
+a pre-existing HERMES_HOME is deliberately NOT used as a fallback, so a Hermes
+installation never silently redirects Liaq into a Hermes configuration directory.
+The two products stay isolated (pinned by tests/hermes_cli/test_liaq_installer.py
+and tests/test_liaq_home_resolution.py).
 """
 
 # Must be the very first thing: establish command identity and home resolution

@@ -153,6 +153,14 @@ _HERMES_BEHAVIORAL_VARS = frozenset({
     # hermes_constants home-resolution helpers prefer them over monkeypatched
     # HOME (test_subprocess_home_isolation red locally, green on CI).
     "HERMES_REAL_HOME",
+    # Liaq product-identity switch. ``liaq_cli.main`` sets ``_LIAQ_COMMAND=1`` and the Liaq
+    # runtime exports it into every agent session, so a test run launched FROM a Liaq session
+    # inherits it and ``hermes_cli.main``/``product_identity`` flip to Liaq branding — the
+    # core-CLI startup guards (test_startup_fast_guards) then see "Liaq Runtime v…" where they
+    # assert the Hermes "Hermes Agent v…" fast-version output (red locally, green on CI).
+    # Tests that exercise Liaq identity set it explicitly via monkeypatch, which wins over
+    # this blank. Same class as HERMES_REAL_HOME above.
+    "_LIAQ_COMMAND",
     "TERMINAL_HOME_MODE",
     "HERMES_INTERACTIVE",
     "HERMES_QUIET",
