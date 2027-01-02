@@ -108,3 +108,14 @@ def test_importable_sdk_does_not_bypass_pm_constraints(monkeypatch, capsys, key,
         assert "Restart Hermes" not in output
     else:
         assert "Restart Hermes" in output
+
+
+@pytest.mark.parametrize("liaq_env, name", [(None, "Hermes"), ("1", "Liaq")])
+def test_restart_hint_names_the_active_product(monkeypatch, capsys, liaq_env, name):
+    if liaq_env:
+        monkeypatch.setenv("_LIAQ_COMMAND", liaq_env)
+    else:
+        monkeypatch.delenv("_LIAQ_COMMAND", raising=False)
+    with patch("pm.sync_venv"):
+        _run_post_setup("ddgs")
+    assert f"Restart {name} to use them." in capsys.readouterr().out
