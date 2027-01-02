@@ -25,9 +25,9 @@ INSTALL_COMMIT=""
 # The update channel to install: stable (the latest published release, the default for the
 # official repository's main line) or main (every commit). An explicit choice is persisted.
 CHANNEL="${HERMES_INSTALL_CHANNEL:-}"
-# The product to install: hermes (default) or liaq. Controls branding, launcher name,
+# The product to install: liaq (default) or hermes. Controls branding, launcher name,
 # default data directory, and help text.
-PRODUCT="${HERMES_INSTALL_PRODUCT:-hermes}"
+PRODUCT="${HERMES_INSTALL_PRODUCT:-liaq}"
 INSTALL_DIR="${HERMES_INSTALL_DIR:-}"
 # --hermes-home; the default data directory is resolved after parsing, because
 # it depends on --product.
@@ -80,7 +80,7 @@ while [ $# -gt 0 ]; do
         --verbose|-Verbose) VERBOSE=true; shift ;;
         -h|--help)
             echo "Usage: install.sh [--channel stable|main] [--branch NAME] [--commit SHA]"
-            echo "                  [--dir PATH] [--hermes-home PATH] [--product hermes|liaq]"
+            echo "                  [--dir PATH] [--hermes-home PATH] [--product liaq|hermes]"
             echo "                  [--manifest] [--stage NAME] [--json]"
             echo "                  [--non-interactive] [--include-desktop] [--verbose]"
             echo "                  [--skip-browser] [--skip-computer-use]"
@@ -90,7 +90,7 @@ while [ $# -gt 0 ]; do
             echo "                  to release. main: every commit. Also HERMES_INSTALL_CHANNEL;"
             echo "                  an explicit choice is saved like 'hermes update --set-channel'."
             echo "                  liaq follows main unless stable is asked for."
-            echo "  --product       hermes (default) or liaq: product to install. Controls branding,"
+            echo "  --product       liaq (default) or hermes: product to install. Controls branding,"
             echo "                  launcher name, and default data directory. Also HERMES_INSTALL_PRODUCT."
             echo "  --skip-browser  Do not install the browser (Chromium). Alias: --no-playwright."
             echo "                  Remembered by later installs and 'hermes update';"
@@ -1352,7 +1352,7 @@ stage_gateway() {
         return 0
     fi
     # Setup installs the service when it handles the gateway; ask only if it did not.
-    "$INSTALL_DIR/.hermes/bin/hermes" gateway install --if-missing </dev/tty || fail "gateway installation failed" gateway_failed
+    "$INSTALL_DIR/.hermes/bin/${PRODUCT}" gateway install --if-missing </dev/tty || fail "gateway installation failed" gateway_failed
 }
 
 stage_complete() {

@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Optional
 
 from hermes_cli._subprocess_compat import NO_LAZY_FETCH_ENV, noninteractive_git_env, windows_hide_flags
-from hermes_cli.source_releases import _GITHUB_ORIGIN, LIAQ_REPOSITORY
+from hermes_cli.source_releases import _GITHUB_ORIGIN, LIAQ_REPOSITORY, install_script_url
 from hermes_cli.update_cmd_common import _record_stop
 
 logger = logging.getLogger("hermes_cli.update_cmd")  # log-record parity with the origin module
@@ -513,10 +513,10 @@ def _damaged_checkout_message(root: Path) -> str:
     would rebuild the default directory and leave a ``--dir`` install broken)."""
     if sys.platform == "win32":
         quoted = "'" + str(root).replace("'", "''") + "'"
-        repair = ("& ([scriptblock]::Create((irm https://hermes-agent.nousresearch.com/install.ps1)))"
+        repair = (f"& ([scriptblock]::Create((irm {install_script_url('install.ps1')})))"
                   f" -InstallDir {quoted}")
     else:
-        repair = f"curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash -s -- --dir {shlex.quote(str(root))}"
+        repair = f"curl -fsSL {install_script_url('install.sh')} | bash -s -- --dir {shlex.quote(str(root))}"
     return (f"✗ This Hermes checkout's git data is damaged (git no longer recognizes {root / '.git'}),"
             " so it cannot be updated in place.\n"
             "  Run the installer again to repair it; it moves the damaged checkout aside and keeps"

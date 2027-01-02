@@ -12,6 +12,7 @@ from pm.filesystem import is_junction
 
 from hermes_cli._launchers import _launcher_of_another_checkout
 from hermes_cli._startup_fast import project_root_str
+from hermes_cli.source_releases import install_script_url
 from hermes_cli.colors import Colors, color
 
 def _logger(mark: str, col: str):
@@ -1318,7 +1319,7 @@ def _perform_uninstall(
             print(f"  {path}/")
         print()
         print("To reinstall later with your existing settings:")
-        print(color(_REINSTALL_HINT[windows], Colors.DIM))
+        print(color(_reinstall_hint(windows), Colors.DIM))
         print()
 
     for line, col in _RELOAD_HINT[windows]:
@@ -1328,9 +1329,12 @@ def _perform_uninstall(
     print()
 
 
-_REINSTALL_HINT = {
-    True: "  iex (irm https://hermes-agent.nousresearch.com/install.ps1)",
-    False: "  curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash"}
+def _reinstall_hint(windows: bool) -> str:
+    if windows:
+        return f"  iex (irm {install_script_url('install.ps1')})"
+    return f"  curl -fsSL {install_script_url('install.sh')} | bash"
+
+
 # windows -> [(line, color or None)]
 _RELOAD_HINT = {
     True: [("Open a new terminal (PowerShell / Windows Terminal) to pick up", Colors.YELLOW),

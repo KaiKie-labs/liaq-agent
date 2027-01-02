@@ -16,6 +16,7 @@ import time as _time
 from pathlib import Path
 from typing import Optional
 
+from hermes_cli.source_releases import install_script_url
 from hermes_cli.update_cmd_common import _best_effort
 from datetime import UTC
 
@@ -37,10 +38,10 @@ _PRE_UPDATE_SNAPSHOT_MAX_FILE_SIZE = 1 << 30  # 1 GiB
 
 #: Reinstalling through the official installer swaps in a Python whose SQLite is safe; the
 #: one-liner differs per OS (mirrors ``uninstall._REINSTALL_HINT``). windows -> command
-_REINSTALL_ONE_LINER = {
-    True: "iex (irm https://hermes-agent.nousresearch.com/install.ps1)",
-    False: "curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash",
-}
+def _reinstall_one_liner(windows: bool) -> str:
+    if windows:
+        return f"iex (irm {install_script_url('install.ps1')})"
+    return f"curl -fsSL {install_script_url('install.sh')} | bash"
 
 
 def _sqlite_partial_completion_lines(sqlite_version: str) -> list[str]:
@@ -51,7 +52,7 @@ def _sqlite_partial_completion_lines(sqlite_version: str) -> list[str]:
     return [
         f"⚠ Update partially complete — your Python's SQLite ({sqlite_version}) has a known "
         "corruption bug. Hermes works, but sessions could be damaged.",
-        f"  Fix: run the installer again ({_REINSTALL_ONE_LINER[bool(_m()._is_windows())]}) "
+        f"  Fix: run the installer again ({_reinstall_one_liner(bool(_m()._is_windows()))}) "
         "which installs a safe Python, then run `hermes doctor` to confirm.",
     ]
 
