@@ -12,9 +12,9 @@ import { cn } from '@/lib/utils'
 const SURFACE_RADIUS = '22%'
 
 interface LiaqLogoProps {
-  className?: string;
+  className?: string
   /** Optional pixel size. When omitted the mark sizes to its container via className. */
-  fontSize?: number;
+  fontSize?: number
 }
 
 export function LiaqLogo({ className, fontSize }: LiaqLogoProps) {
@@ -27,7 +27,7 @@ export function LiaqLogo({ className, fontSize }: LiaqLogoProps) {
       src="/liaq-logo.svg"
       style={{
         ...(fontSize != null ? { width: fontSize, height: fontSize } : null),
-        borderRadius: SURFACE_RADIUS,
+        borderRadius: SURFACE_RADIUS
       }}
     />
   )

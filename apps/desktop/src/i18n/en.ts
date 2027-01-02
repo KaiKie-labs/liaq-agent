@@ -441,7 +441,8 @@ export const en: Translations = {
     },
     configIssues: {
       title: 'Problems in config.yaml',
-      message: count => `Liaq found ${count} problem${count === 1 ? '' : 's'} in config.yaml. Those settings may be ignored until they are fixed.`
+      message: count =>
+        `Liaq found ${count} problem${count === 1 ? '' : 's'} in config.yaml. Those settings may be ignored until they are fixed.`
     },
     errors: {
       elevenLabsNeedsKey: 'Voice input needs an ElevenLabs key. Add one in Settings → Keys.',
@@ -474,10 +475,16 @@ export const en: Translations = {
     voice: {
       configureSpeechToText: 'Configure speech-to-text to use voice mode.',
       couldNotStartSession: 'Could not start voice session',
-      autoFallback: (engine, vendor, next) => `${engine} didn't start with your ${vendor} account, so Auto is using ${next} for this call.`,
-      authFallbackQuota: (engine, account, vendor) => `Your ${account} voice allowance is used up, so this ${engine} call runs on your ${vendor} API key (billed per minute).`,
-      authFallbackRefused: (engine, account, vendor) => `Your ${account} plan refused ${engine}, so this call runs on your ${vendor} API key (billed per minute).`,
-      subscriptionRefused: (engine, account, vendor, hasKey) => hasKey ? `${engine} couldn't start on your ${account} plan: its voice allowance is used up or voice isn't included. Switch ${engine} to your ${vendor} API key to keep talking.` : `${engine} couldn't start on your ${account} plan: its voice allowance is used up or voice isn't included. Add an ${vendor} API key to keep talking.`,
+      autoFallback: (engine, vendor, next) =>
+        `${engine} didn't start with your ${vendor} account, so Auto is using ${next} for this call.`,
+      authFallbackQuota: (engine, account, vendor) =>
+        `Your ${account} voice allowance is used up, so this ${engine} call runs on your ${vendor} API key (billed per minute).`,
+      authFallbackRefused: (engine, account, vendor) =>
+        `Your ${account} plan refused ${engine}, so this call runs on your ${vendor} API key (billed per minute).`,
+      subscriptionRefused: (engine, account, vendor, hasKey) =>
+        hasKey
+          ? `${engine} couldn't start on your ${account} plan: its voice allowance is used up or voice isn't included. Switch ${engine} to your ${vendor} API key to keep talking.`
+          : `${engine} couldn't start on your ${account} plan: its voice allowance is used up or voice isn't included. Add an ${vendor} API key to keep talking.`,
       useApiKey: vendor => `Use ${vendor} API key`,
       microphoneAccessDenied: 'Microphone access denied.',
       microphoneConstraintsUnsupported: 'Microphone constraints are not supported by this device.',
@@ -509,7 +516,7 @@ export const en: Translations = {
       speechFailed: p => `Can't speak replies: ${p} failed. Replies stay in the chat; check Settings > Voice.`,
       speechKeyRejected: p => `Can't speak replies: ${p} rejected the key. Fix it in Settings > Voice.`,
       speechProviderUnknown: 'the voice provider',
-      speechUnavailable: 'Can\'t speak replies: no voice is set up for this agent. Replies stay in the chat.',
+      speechUnavailable: "Can't speak replies: no voice is set up for this agent. Replies stay in the chat.",
       recordingFailed: 'Voice recording failed',
       sayStopToEnd: phrase => `Say "${phrase}" to end the voice chat.`,
       transcriptionFailed: 'Voice transcription failed',
@@ -519,7 +526,7 @@ export const en: Translations = {
       liveEnded: 'Live voice session ended',
       liveEndedConnectionLost: 'The live voice session lost its connection.',
       liveEndedClosed: 'The live voice session was closed by the service.',
-      liveEndedSessionLimit: 'The live voice call reached the service\'s 10-minute limit.',
+      liveEndedSessionLimit: "The live voice call reached the service's 10-minute limit.",
       liveCallAgain: 'Call again',
       liveError: 'Live voice',
       liveDelegationFailed: 'Could not hand the request to Liaq',
@@ -971,8 +978,7 @@ export const en: Translations = {
         'This Liaq version can’t edit saved items yet. Update Liaq, or delete this item and add it again.',
       otpField: 'Authenticator key',
       otpPlaceholder: 'Base32 secret or otpauth:// link',
-      otpHint:
-        'The "setup key" the site shows when you enable 2FA. With it saved, Liaq generates the codes itself.',
+      otpHint: 'The "setup key" the site shows when you enable 2FA. With it saved, Liaq generates the codes itself.',
       twoFactorBadge: '2FA auto',
       deleteTitle: 'Delete this item?',
       deleteDescription: label => `"${label}" will be removed. This cannot be undone.`,
@@ -1309,8 +1315,7 @@ export const en: Translations = {
         'Allow Liaq in System Settings → Privacy & Security → Input Monitoring, then retry. This gesture does not record keystrokes or capture your screen.',
       unavailable:
         'The HUD gesture helper could not start or stopped unexpectedly. Retry, or restart Liaq. The existing HUD shortcut still works inside Liaq.',
-      missingHelper:
-        'This Liaq installation is missing the HUD gesture helper. Update or reinstall Liaq, then retry.',
+      missingHelper: 'This Liaq installation is missing the HUD gesture helper. Update or reinstall Liaq, then retry.',
       unsupportedSession:
         'This desktop session does not support global modifier taps. Linux requires X11; Wayland is not supported.'
     },
@@ -1370,8 +1375,7 @@ export const en: Translations = {
     // v2 multi-connection registry: Settings → Gateways.
     connections: {
       title: 'Registered gateways',
-      intro:
-        'Manage this device and every Liaq gateway it can reach through remote, SSH, or Cloud connections.',
+      intro: 'Manage this device and every Liaq gateway it can reach through remote, SSH, or Cloud connections.',
       stagedNote:
         'Every gateway stays connected. Profiles, chats, messaging, and cron jobs stay with their gateway, and Sessions can show all of them at once.',
       launchModeTitle: 'At startup, return to Sessions on the last-used gateway',
@@ -1399,8 +1403,7 @@ export const en: Translations = {
       updateAllDone: 'Updates dispatched',
       updateAllFailed: 'Update fan-out failed',
       updateAllConfirmTitle: 'Update Liaq everywhere?',
-      updateAllConfirmDesc:
-        'Liaq updates and restarts on each of these. Turns running on them stop until it is back.',
+      updateAllConfirmDesc: 'Liaq updates and restarts on each of these. Turns running on them stop until it is back.',
       updateSkippedCloud: 'Managed by Liaq Cloud',
       updateSkippedTargetChanged: 'Not updated: it now points at a different address than the one you confirmed',
       updateUpToDate: 'Up to date',
@@ -1581,7 +1584,7 @@ export const en: Translations = {
       empty: 'Nothing configured in this category yet.',
       customTitle: 'Custom Keys',
       customHint:
-        'Environment variables in .env that Liaq doesn\'t define itself. Use them for skills, scripts, MCP servers or your own tools.',
+        "Environment variables in .env that Liaq doesn't define itself. Use them for skills, scripts, MCP servers or your own tools.",
       addCustomKey: 'Add a custom key',
       customKeyName: 'Variable name',
       customKeyNamePlaceholder: 'e.g. MY_SERVICE_API_KEY',
@@ -1969,12 +1972,13 @@ export const en: Translations = {
       removedMessage: provider => `${provider} was removed.`,
       revokeFailedTitle: 'Local credentials removed — remote revocation failed',
       revokeFailedMessage: provider => `Local sign-in for ${provider} was removed, but remote revocation failed.`,
-      revokeFailedMessageWithUrl: (provider, url) => `Local sign-in for ${provider} was removed, but remote revocation failed. Revoke access at ${url}.`,
+      revokeFailedMessageWithUrl: (provider, url) =>
+        `Local sign-in for ${provider} was removed, but remote revocation failed. Revoke access at ${url}.`,
       manageConnections: 'Manage connected apps',
       signOutLocal: 'Sign out on this device',
       disconnectAccount: 'Disconnect account',
       signOutConfirm: 'Other devices signed in to this account stay connected.',
-      disconnectConfirm: 'This revokes Liaq\' access with the provider and removes credentials on this device.',
+      disconnectConfirm: "This revokes Liaq' access with the provider and removes credentials on this device.",
       failedRemove: provider => `Could not remove ${provider}`,
       noProviderKeys: 'No provider API keys available.',
       searchKeys: 'Search providers…',
@@ -2675,15 +2679,17 @@ export const en: Translations = {
       sectionTitle: 'Available to install',
       badges: { official: 'Official', verified: 'Verified' },
       notInstalled: 'Not installed',
-      intro: (name: string) => `${name} is a plugin from the Liaq catalog. Install turns it on, then you can enter its credentials here.`,
+      intro: (name: string) =>
+        `${name} is a plugin from the Liaq catalog. Install turns it on, then you can enter its credentials here.`,
       disclosure: 'Disclosure:',
       install: 'Install',
       installing: 'Installing…',
       installed: (name: string) => `${name} installed`,
       installedDetail: 'Enter its credentials to connect it.',
       installFailed: (name: string) => `Could not install ${name}`,
-      lazyOff: 'Automatic plugin installs are off (security.allow_lazy_installs), so Liaq does not install it from here.',
-      runCommand: 'Install it from a terminal:',
+      lazyOff:
+        'Automatic plugin installs are off (security.allow_lazy_installs), so Liaq does not install it from here.',
+      runCommand: 'Install it from a terminal:'
     },
     search: 'Search messaging...',
     statusFilter: {
@@ -2796,7 +2802,8 @@ export const en: Translations = {
       refused: (platform: string) => `${platform} refused the link. Get a new code and try again.`,
       qrAlt: (platform: string) => `QR code for the shared ${platform} bot`,
       managed: 'Managed by Team Gateway',
-      managedNote: (platform: string) => `Team Gateway carries messaging on this deployment, so the gateway turns the direct ${platform} connection off at every start. To run it alongside the relay, set GATEWAY_RELAY_ALLOW_DIRECT_PLATFORMS=true in the gateway's environment (a direct connection keeps the instance from scaling to zero and can deliver messages twice).`,
+      managedNote: (platform: string) =>
+        `Team Gateway carries messaging on this deployment, so the gateway turns the direct ${platform} connection off at every start. To run it alongside the relay, set GATEWAY_RELAY_ALLOW_DIRECT_PLATFORMS=true in the gateway's environment (a direct connection keeps the instance from scaling to zero and can deliver messages twice).`,
       managedIntro: "This agent's accounts are linked from Nous Portal.",
       openPortal: 'Link accounts in Nous Portal',
       noNewAccount: (platform: string) =>
@@ -2966,7 +2973,8 @@ export const en: Translations = {
     fieldDeliver: 'Deliver to',
     fieldDeliverOnly: 'Deliver payload only',
     fieldSignature: 'Signature',
-    fieldSignatureHint: 'The only signature scheme this route accepts. GitHub, GitLab and Linear deliveries need their own pin.',
+    fieldSignatureHint:
+      'The only signature scheme this route accepts. GitHub, GitLab and Linear deliveries need their own pin.',
     signatureOptions: {
       generic: 'Generic (timestamped)',
       github: 'GitHub',
@@ -3590,8 +3598,10 @@ export const en: Translations = {
     voiceEngineLiveNeedsKey: 'GPT-Live: sign in or add an OpenAI API key',
     voiceEngineGeminiLive: 'Gemini Live (full-duplex, delegates to Liaq)',
     voiceEngineGeminiLiveNeedsKey: 'Gemini Live: add a Gemini API key',
-    voiceEngineNotInNous: 'Live voices run on your own OpenAI, xAI, Google or ElevenLabs account, not on your Nous subscription. Speech-to-text + Liaq voice works with Nous.',
-    voiceAccessDescription: 'Live voices run on your subscription sign-in or your own API key. With both, the subscription goes first and the API key takes over when the plan\'s voice allowance runs out.',
+    voiceEngineNotInNous:
+      'Live voices run on your own OpenAI, xAI, Google or ElevenLabs account, not on your Nous subscription. Speech-to-text + Liaq voice works with Nous.',
+    voiceAccessDescription:
+      "Live voices run on your subscription sign-in or your own API key. With both, the subscription goes first and the API key takes over when the plan's voice allowance runs out.",
     voiceAccessUse: engine => `${engine} runs on`,
     voiceAccessAuto: 'Subscription first, then API key',
     voiceAccessSubscriptionOnly: 'Subscription only',
@@ -3603,7 +3613,10 @@ export const en: Translations = {
     voiceAccessKeyAdded: vendor => `${vendor} API key: added`,
     voiceAccessKeyMissing: vendor => `${vendor} API key: not added`,
     voiceAccessAddKey: 'Add API key',
-    voiceAccessNextSubscription: (account, fallsBack) => (fallsBack ? `Next call: your ${account} plan, then your API key if it runs out` : `Next call: your ${account} plan`),
+    voiceAccessNextSubscription: (account, fallsBack) =>
+      fallsBack
+        ? `Next call: your ${account} plan, then your API key if it runs out`
+        : `Next call: your ${account} plan`,
     voiceAccessNextApiKey: vendor => `Next call: your ${vendor} API key (billed per minute)`,
     voiceAccessNextNone: 'Next call: not available yet.',
     voiceAccessNextPinned: 'Next call: not available with this choice. Sign in, or pick another option above.',
@@ -3702,7 +3715,8 @@ export const en: Translations = {
       '/usage': 'Show token usage and rate limits; `reset` redeems a banked Codex limit reset',
       '/platform': 'Pause, resume, or list a failing gateway platform',
       '/version': 'Show Liaq Agent version',
-      '/debug': 'Debug report (versions, config keys, error counts; no log text): shows the privacy notice; /debug upload shares links',
+      '/debug':
+        'Debug report (versions, config keys, error counts; no log text): shows the privacy notice; /debug upload shares links',
       '/model': 'Switch the model for this session'
     },
     hotkeyDescs: {
@@ -4075,8 +4089,7 @@ export const en: Translations = {
     errorTitle: 'Update didn’t finish',
     errorBody: 'No worries — nothing was lost. You can try again now.',
     blockerTitle: 'Close local previews to update Liaq?',
-    blockerBody:
-      'Liaq needs to stop these local previews before updating. This will not modify or delete your files.',
+    blockerBody: 'Liaq needs to stop these local previews before updating. This will not modify or delete your files.',
     foreignBlockerTitle: 'Close other processes to update Liaq',
     foreignBlockerBody:
       'Liaq can’t safely close these processes automatically. Close the app, terminal, or service that owns each one, then try the update again.',
@@ -4103,7 +4116,8 @@ export const en: Translations = {
     changeLogImproved: 'Improved',
     changeLogOther: 'Other improvements',
     changeLogFallbackLabel: 'In this update',
-    changeLogFallbackItem: 'Refreshed Liaq branding and identity, clearer Telegram lifecycle notifications, updated update and restart messaging, new Liaq logo and browser icon',
+    changeLogFallbackItem:
+      'Refreshed Liaq branding and identity, clearer Telegram lifecycle notifications, updated update and restart messaging, new Liaq logo and browser icon',
     wait: enUpdateWait,
     applyStatus: {
       preparing: 'Updating backend…',
@@ -4180,8 +4194,7 @@ export const en: Translations = {
     installTo: 'Will install to',
     retryAfterRun: 'I’ve run it -- retry',
     setupChoiceTitle: 'Set up Liaq Desktop',
-    setupChoiceDesc:
-      'Connect this app to a Liaq gateway you already run, or install Liaq locally on this computer.',
+    setupChoiceDesc: 'Connect this app to a Liaq gateway you already run, or install Liaq locally on this computer.',
     setupChoiceDescLocal: 'Install Liaq on this computer, or connect to a Liaq gateway you already run.',
     connectExistingTitle: 'Connect to existing Liaq',
     connectExistingShort: 'Connect existing',
@@ -4308,8 +4321,7 @@ export const en: Translations = {
       powRequired:
         "The Nous server asked for a proof of work, but that isn't implemented in your Agent yet. Sign in or create a free Nous account to continue.",
       locked: "This session can't continue without signing in. Sign in or create a free Nous account to keep going.",
-      generic:
-        "Liaq couldn't set up free access without signing in. Signing in is free, or connect another provider.",
+      generic: "Liaq couldn't set up free access without signing in. Signing in is free, or connect another provider.",
       signInBelow: 'Signing in is free. Pick Nous below.',
       tryAgain: 'Try again',
       retrying: 'Trying again…'
@@ -4625,10 +4637,12 @@ export const en: Translations = {
     terminalCloseAll: 'Close all',
     terminalNewOn: 'New terminal on…',
     terminalGatewayRemoved: 'Removed gateway',
-    terminalGatewayRemovedBody: 'The gateway this terminal ran on was removed, so it can\'t reopen. Close this tab.',
-    terminalGatewayNoShellBody: 'This gateway has no shell access, so this terminal can\'t reopen. Close this tab.',
-    terminalGatewayTooOldBody: 'This gateway\'s Liaq is too old for remote terminals. Update Liaq there, then open a new terminal.',
-    terminalGatewayUnresolvedBody: "Desktop couldn't load its saved gateways, so this terminal can't open yet. It opens once they load.",
+    terminalGatewayRemovedBody: "The gateway this terminal ran on was removed, so it can't reopen. Close this tab.",
+    terminalGatewayNoShellBody: "This gateway has no shell access, so this terminal can't reopen. Close this tab.",
+    terminalGatewayTooOldBody:
+      "This gateway's Liaq is too old for remote terminals. Update Liaq there, then open a new terminal.",
+    terminalGatewayUnresolvedBody:
+      "Desktop couldn't load its saved gateways, so this terminal can't open yet. It opens once they load.",
     terminalDisconnectedBody: 'Terminal disconnected. Press Enter to start a new shell; scrollback is preserved.',
     terminalDropUploadFailed: name => `Could not upload ${name}`,
     terminalDropTooLargeTitle: 'Too large to upload',
@@ -5165,9 +5179,10 @@ export const en: Translations = {
     sessionBusy: 'Session busy',
     branchStopCurrent: 'Stop the current turn before branching this chat.',
     branchNoText: 'This message has no text to branch from.',
-    branchHistoryMissing: 'This turn is no longer in the chat\'s saved history, so there is nothing to branch from.',
-    branchHistoryTooLarge: 'This chat is too large to load in full, so a turn from earlier history can\'t be branched. Branch a more recent turn instead.',
-    branchHistoryUnreadable: 'The chat\'s saved history couldn\'t be read, so this turn wasn\'t branched. Try again.',
+    branchHistoryMissing: "This turn is no longer in the chat's saved history, so there is nothing to branch from.",
+    branchHistoryTooLarge:
+      "This chat is too large to load in full, so a turn from earlier history can't be branched. Branch a more recent turn instead.",
+    branchHistoryUnreadable: "The chat's saved history couldn't be read, so this turn wasn't branched. Try again.",
     branchTitle: n => `Draft: Branch #${n}`,
     branchFailed: 'Branch failed',
     deleteFailed: 'Delete failed',
@@ -5279,8 +5294,7 @@ export const en: Translations = {
     toolsKeys: 'Keys that let your agents use outside tools, like web search or voice.',
     mainModel: 'The model new chats start with, backup models if it fails, and how hard it thinks.',
     behavior: 'How your agents talk to you and what they show in a chat.',
-    projectsDiscovery:
-      'Where your agents work on this computer, and which folders Liaq checks for projects.'
+    projectsDiscovery: 'Where your agents work on this computer, and which folders Liaq checks for projects.'
   },
 
   errors: {

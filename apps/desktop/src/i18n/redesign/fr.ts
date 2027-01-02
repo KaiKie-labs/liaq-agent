@@ -302,8 +302,7 @@ export const frRedesign: RedesignOverlay = {
         unavailableDetail: reason => `Liaq n'a pas pu servir l'application web : ${reason}`,
         restartBusy:
           'Enregistré. Une discussion est en cours, Liaq n’a donc pas redémarré. Choisissez « Redémarrer Liaq » une fois qu’elle est terminée.',
-        restartFailed:
-          "Enregistré, mais Liaq n'a pas pu redémarrer. Choisissez « Redémarrer Liaq » pour réessayer.",
+        restartFailed: "Enregistré, mais Liaq n'a pas pu redémarrer. Choisissez « Redémarrer Liaq » pour réessayer.",
         restartFailedBecause: reason => `Liaq n'a pas pu redémarrer : ${reason}`,
         startTimedOut: "Liaq n'a pas servi l'application web en 90 secondes.",
         stopTimedOut: "Liaq n'a pas cessé de servir l'application web en 90 secondes.",
@@ -914,8 +913,7 @@ export const frRedesign: RedesignOverlay = {
     },
     approval: {
       access: {
-        alwaysDescription:
-          'Le dossier est ajouté au bac à sable de cet agent. Liaq ne le redemandera dans aucun chat.'
+        alwaysDescription: 'Le dossier est ajouté au bac à sable de cet agent. Liaq ne le redemandera dans aucun chat.'
       },
       network: {
         alwaysDescription:

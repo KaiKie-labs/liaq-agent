@@ -31,10 +31,7 @@ test('default data roots append the suffix literally on each platform', (): void
 
       assert.equal(platformDefaultHermesHome(home, env, platform), base + suffix)
       assert.equal(resolveDesktopUserData(userData, env), userData + suffix)
-      assert.equal(
-        resolveDesktopHermesHome({ home, env, platform }),
-        base + suffix
-      )
+      assert.equal(resolveDesktopHermesHome({ home, env, platform }), base + suffix)
     }
   }
 })

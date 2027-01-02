@@ -456,8 +456,7 @@ export const enRedesign: RedesignOverlay = {
   },
   skills: {
     plugins: {
-      agentBlurb:
-        'Add tools, hooks, and providers to the selected agent. Changes take effect after you restart Liaq.',
+      agentBlurb: 'Add tools, hooks, and providers to the selected agent. Changes take effect after you restart Liaq.',
       halfDesktopHint: 'this app, same for every agent',
       halfAgentIn: (profile: string) => `Agent: ${profile}`,
       defaultProfile: 'Default agent',
@@ -796,8 +795,7 @@ export const enRedesign: RedesignOverlay = {
     }
   },
   install: {
-    setupChoiceDesc:
-      'Connect this app to a machine already running Liaq, or install Liaq locally on this computer.',
+    setupChoiceDesc: 'Connect this app to a machine already running Liaq, or install Liaq locally on this computer.',
     setupChoiceDescLocal: 'Install Liaq on this computer, or connect to a machine already running Liaq.',
     remoteSetupDesc: 'Enter your machine URL. Liaq Desktop will detect whether it needs a token or browser sign-in.',
     remoteUrlTitle: 'Machine URL',

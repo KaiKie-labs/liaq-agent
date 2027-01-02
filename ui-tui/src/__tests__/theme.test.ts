@@ -193,7 +193,9 @@ describe('fromSkin', () => {
       }
 
       // Borders are decorative: they use the display floor (1.45 dark, 1.18 light), with rounding slack.
-      expect(contrast(color.border), `border ${color.border} on ${background}`).toBeGreaterThanOrEqual(bg > 0.5 ? 1.17 : 1.44)
+      expect(contrast(color.border), `border ${color.border} on ${background}`).toBeGreaterThanOrEqual(
+        bg > 0.5 ? 1.17 : 1.44
+      )
     }
   )
 
@@ -416,41 +418,55 @@ describe('derived tone ladder', () => {
     // The base palettes are now Liaq's, so the fit is checked by feeding the
     // ladder the Hermes seeds it was fitted on.
     const { buildPalette } = await importThemeWithCleanEnv()
-    const dark = { DARK_THEME: { color: buildPalette({
-      accent: '#FFBF00',
-      activeRow: '#333355',
-      bg: '#101014',
-      border: '#CD7F32',
-      error: '#ef5350',
-      ok: '#4caf50',
-      primary: '#FFD700',
-      prompt: '#FFF8DC',
-      selection: '#3a3a55',
-      shellDollar: '#4dabf7',
-      statusBad: '#FF8C00',
-      statusCritical: '#FF6B6B',
-      statusGood: '#8FBC8F',
-      statusWarn: '#FFD700',
-      surface: '#1a1a2e',
-      text: '#FFF8DC',
-      warn: '#ffa726'
-    }, false) } }
-    const light = { LIGHT_THEME: { color: buildPalette({
-      accent: '#956E00',
-      bg: '#ffffff',
-      border: '#A56628',
-      error: '#C14240',
-      ok: '#367E39',
-      primary: '#867000',
-      prompt: '#2B2014',
-      shellDollar: '#377BB3',
-      statusBad: '#A65A00',
-      statusCritical: '#B94D4D',
-      statusGood: '#5C7A5C',
-      statusWarn: '#867000',
-      text: '#3D2F13',
-      warn: '#956115'
-    }, true) } }
+    const dark = {
+      DARK_THEME: {
+        color: buildPalette(
+          {
+            accent: '#FFBF00',
+            activeRow: '#333355',
+            bg: '#101014',
+            border: '#CD7F32',
+            error: '#ef5350',
+            ok: '#4caf50',
+            primary: '#FFD700',
+            prompt: '#FFF8DC',
+            selection: '#3a3a55',
+            shellDollar: '#4dabf7',
+            statusBad: '#FF8C00',
+            statusCritical: '#FF6B6B',
+            statusGood: '#8FBC8F',
+            statusWarn: '#FFD700',
+            surface: '#1a1a2e',
+            text: '#FFF8DC',
+            warn: '#ffa726'
+          },
+          false
+        )
+      }
+    }
+    const light = {
+      LIGHT_THEME: {
+        color: buildPalette(
+          {
+            accent: '#956E00',
+            bg: '#ffffff',
+            border: '#A56628',
+            error: '#C14240',
+            ok: '#367E39',
+            primary: '#867000',
+            prompt: '#2B2014',
+            shellDollar: '#377BB3',
+            statusBad: '#A65A00',
+            statusCritical: '#B94D4D',
+            statusGood: '#5C7A5C',
+            statusWarn: '#867000',
+            text: '#3D2F13',
+            warn: '#956115'
+          },
+          true
+        )
+      }
+    }
 
     const cases: Array<[string, string, string]> = [
       [dark.DARK_THEME.color.muted, '#CC9B1F', 'dark muted'],

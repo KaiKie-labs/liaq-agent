@@ -100,8 +100,7 @@ export const deBoot = {
         `Das Update (Prozess ${pid}) wurde beendet, aber ein von ihm gestarteter Prozess hält die Liaq-Installation noch fest.`,
       heldUnknown:
         'Ein Update wurde beendet, aber ein von ihm gestarteter Prozess hält die Liaq-Installation noch fest.',
-      unverified:
-        'Der Update-Helfer konnte gerade nicht prüfen, wem die Liaq-Installation gehört. Liaq prüft weiter.',
+      unverified: 'Der Update-Helfer konnte gerade nicht prüfen, wem die Liaq-Installation gehört. Liaq prüft weiter.',
       since: time => `Wartet seit ${time}`,
       lastChecked: time => `Zuletzt geprüft ${time}`,
       recoveryHint:

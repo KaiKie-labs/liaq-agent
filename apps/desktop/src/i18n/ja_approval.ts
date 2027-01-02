@@ -34,8 +34,7 @@ export const jaApproval: Partial<ApprovalCopy> = {
     timedOut: site =>
       `リクエストがタイムアウトしました — ${site} へのアクセスは許可されませんでした。Liaq にもう一度試すよう依頼してください。`,
     alwaysTitle: 'このサイトを常に許可しますか？',
-    alwaysDescription:
-      'サイトがこのプロファイルの許可済みサイトに追加されます。Liaq はどのチャットでも再度尋ねません。'
+    alwaysDescription: 'サイトがこのプロファイルの許可済みサイトに追加されます。Liaq はどのチャットでも再度尋ねません。'
   },
   device: {
     badge: 'あなたのコンピューター',

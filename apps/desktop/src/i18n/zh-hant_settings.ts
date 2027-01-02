@@ -84,8 +84,7 @@ export const zhHantSettings = {
       openFolder: '開啟桌面外掛資料夾',
       installModal: {
         runInBackground: '在背景執行',
-        installUncertain:
-          'Liaq 已停止等待安裝結果，但外掛可能仍在安裝中。請關閉此視窗，重新掃描外掛清單後再嘗試安裝。',
+        installUncertain: 'Liaq 已停止等待安裝結果，但外掛可能仍在安裝中。請關閉此視窗，重新掃描外掛清單後再嘗試安裝。',
         installFromGit: '從 Git 安裝',
         reviewRepository: '檢查儲存庫',
         repoPlaceholder: 'https://github.com/owner/repo',
@@ -292,8 +291,10 @@ export const zhHantSettings = {
         description: '此視窗告訴 Liaq 你是否在這裡。如何處理由手機通知外掛決定。',
         unsupported: '在此後端上，手機通知不受你的活動影響。',
         disconnected: '未連線。',
-        watchingComputer: (time: string) => `當此視窗中開啟對話時，Liaq 會得知你上次使用這台電腦的時間。上次輸入在 ${time} 前。`,
-        watchingWindow: (time: string) => `當此視窗中開啟對話時，Liaq 會得知你上次使用此視窗的時間。上次輸入在 ${time} 前。`,
+        watchingComputer: (time: string) =>
+          `當此視窗中開啟對話時，Liaq 會得知你上次使用這台電腦的時間。上次輸入在 ${time} 前。`,
+        watchingWindow: (time: string) =>
+          `當此視窗中開啟對話時，Liaq 會得知你上次使用此視窗的時間。上次輸入在 ${time} 前。`,
         watchingWindowNoInput: '當此視窗中開啟對話時，Liaq 會得知你上次使用此視窗的時間。尚未偵測到任何輸入。'
       },
       test: '傳送測試通知',
@@ -758,8 +759,10 @@ export const zhHantSettings = {
           '本機瀏覽會使用你的真實登入狀態。Liaq 會將預設瀏覽器的設定（Cookie、登入資訊與偏好）複製成受管理的快照，再以內建的 Chromium 驅動它——不會直接開啟你正在使用的設定檔，且每次執行都會從目前的設定檔重新整理副本。設定雲端瀏覽器後端時，也允許代理視需要開啟本機真實設定檔工作階段。僅支援 Chromium 系瀏覽器（Chrome、Edge、Brave、Brave Origin、Chromium）；若預設瀏覽器並非 Chromium 系，會顯示明確錯誤。預設關閉。'
       },
       voice: {
-        instructions: '用你自己的話說明 Liaq 在每次語音對話中應如何與你交談（語言、詳略、讀音）。隨每個語音輪次傳送，並附加到 GPT-Live 人設中；輸入的訊息不會帶上。',
-        conciseResponses: '回覆會被朗讀時，要求用幾句簡短、適合口語的話作答（不用表格或程式碼區塊）。關閉後口述視同輸入。',
+        instructions:
+          '用你自己的話說明 Liaq 在每次語音對話中應如何與你交談（語言、詳略、讀音）。隨每個語音輪次傳送，並附加到 GPT-Live 人設中；輸入的訊息不會帶上。',
+        conciseResponses:
+          '回覆會被朗讀時，要求用幾句簡短、適合口語的話作答（不用表格或程式碼區塊）。關閉後口述視同輸入。',
         autoTts: '自動朗讀助手回覆。',
         voiceChatMode:
           'chained：語音轉文字 → Liaq → 文字轉語音，使用下方的提供方。gpt-live：由全雙工 OpenAI 語音模型（gpt-live-1.1）負責聆聽與說話，並將每個實際請求交給 Liaq——由你選擇的任意模型使用完整工具集作答。可使用 ChatGPT 登入或 OpenAI API 金鑰（使用金鑰時語音層每分鐘收費 $0.05）；由下方的帳戶設定決定使用哪一個。',
@@ -1014,8 +1017,7 @@ export const zhHantSettings = {
       localTitle: '本機閘道',
       localDesc: '在 localhost 啟動私有 Liaq 後端。這是預設方式，可離線使用。',
       remoteTitle: '遠端閘道',
-      remoteDesc:
-        '將此桌面殼層連線至遠端 Liaq 後端。託管閘道使用 OAuth 或帳號密碼；自託管閘道也可使用工作階段 Token。',
+      remoteDesc: '將此桌面殼層連線至遠端 Liaq 後端。託管閘道使用 OAuth 或帳號密碼；自託管閘道也可使用工作階段 Token。',
       remoteUrlTitle: '遠端 URL',
       remoteUrlDesc: '遠端儀表板後端的基礎 URL。支援路徑前綴，例如 /hermes。',
       probing: '正在檢查此閘道的驗證方式…',
@@ -1159,8 +1161,7 @@ export const zhHantSettings = {
           '允許這個在另一台機器上執行的代理在這台電腦上執行命令、讀取和編輯檔案以及使用應用程式。每個代理都有各自的設定。Liaq 的命令核准仍然適用。',
         overviewDescription: '在這台電腦上執行命令、編輯檔案和使用應用程式',
         status: (os, shell) => `${os} · ${shell}`,
-        noGitBash:
-          '需要 Git for Windows 才能在此執行命令。請從 git-scm.com 安裝，然後重新啟動 Liaq。',
+        noGitBash: '需要 Git for Windows 才能在此執行命令。請從 git-scm.com 安裝，然後重新啟動 Liaq。',
         computerUseOn: '電腦操控可用。',
         computerUseOff: '此電腦未安裝電腦操控。',
         failed: '無法變更此設定'
@@ -1171,8 +1172,7 @@ export const zhHantSettings = {
       failedLoad: 'API 金鑰載入失敗',
       empty: '此類別尚未有任何設定。',
       customTitle: '自訂金鑰',
-      customHint:
-        '.env 中、Liaq 本身未定義的環境變數。可用於技能、指令碼、MCP 伺服器或你自己的工具。',
+      customHint: '.env 中、Liaq 本身未定義的環境變數。可用於技能、指令碼、MCP 伺服器或你自己的工具。',
       addCustomKey: '新增自訂金鑰',
       customKeyName: '變數名稱',
       customKeyNamePlaceholder: '例如 MY_SERVICE_API_KEY',
@@ -1681,7 +1681,8 @@ export const zhHantSettings = {
       removedMessage: provider => `${provider} 已移除。`,
       revokeFailedTitle: '已移除本機憑證 — 遠端撤銷失敗',
       revokeFailedMessage: provider => `已移除 ${provider} 的本機登入，但遠端撤銷失敗。`,
-      revokeFailedMessageWithUrl: (provider, url) => `已移除 ${provider} 的本機登入，但遠端撤銷失敗。請在 ${url} 撤銷存取權。`,
+      revokeFailedMessageWithUrl: (provider, url) =>
+        `已移除 ${provider} 的本機登入，但遠端撤銷失敗。請在 ${url} 撤銷存取權。`,
       manageConnections: '管理已連結的應用程式',
       signOutLocal: '在此裝置上登出',
       disconnectAccount: '中斷帳戶連結',
@@ -1729,8 +1730,7 @@ export const zhHantSettings = {
       clearDirFailed: '無法清除預設目錄'
     },
     backup: {
-      unavailableHere:
-        '此代理無法使用：它的設定儲存在遠端設定中，而不是其機器上的設定檔，而備份與轉移需要複製該檔案。'
+      unavailableHere: '此代理無法使用：它的設定儲存在遠端設定中，而不是其機器上的設定檔，而備份與轉移需要複製該檔案。'
     },
     toolsets: {
       loadingConfig: '正在載入設定',

@@ -428,8 +428,7 @@ export const zhRedesign: RedesignOverlay = {
       loadFailed: '无法加载智能体插件',
       alreadyInstalled: (name: string) => `${name} 已安装到此智能体。`,
       updated: (name: string) => `${name} 已更新到当前目录固定提交。重启 Liaq 后生效。`,
-      autoUpdateTip: (hours: number) =>
-        `Liaq 检查时（每 ${hours} 小时）自动应用插件更新。更新后的代码在新对话中加载。`,
+      autoUpdateTip: (hours: number) => `Liaq 检查时（每 ${hours} 小时）自动应用插件更新。更新后的代码在新对话中加载。`,
       uninstallConfirmBody: (name: string, profile: string) =>
         `这将从智能体 ${profile} 中删除该插件的文件。它附带的桌面部分也会一并移除。之后可随时从目录或 Git 重新安装。`,
       uninstalled: (name: string) => `${name} 已卸载。重启 Liaq 后完全卸载。`,

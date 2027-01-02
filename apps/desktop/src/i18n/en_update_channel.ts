@@ -17,8 +17,7 @@ export const enUpdateChannel: UpdateChannelCopy = {
   change: 'Change',
   latestRelease: (v: string) => `You’re on the latest stable release (${v}).`,
   rollbackTitle: (v: string) => `Back to release ${v}`,
-  rollbackBody: (v: string) =>
-    `This build is newer than release ${v}. Installing it moves Liaq back to that release.`,
+  rollbackBody: (v: string) => `This build is newer than release ${v}. Installing it moves Liaq back to that release.`,
   heldBody: (v: string) =>
     `This build is newer than release ${v}. Your sessions already use a gateway runtime that ${v} cannot open, so Liaq stays on this build until a newer release ships.`,
   rollbackAction: (v: string) => `Roll back to ${v}`,

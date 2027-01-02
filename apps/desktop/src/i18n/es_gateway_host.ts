@@ -70,8 +70,7 @@ export const esGatewayHost: GatewayHostTranslations = {
       'Permite que este agente, que se ejecuta en otra máquina, ejecute comandos, lea y edite archivos y use apps en este ordenador. Cada agente tiene su propio ajuste. Las aprobaciones de comandos de Liaq siguen aplicándose.',
     overviewDescription: 'Ejecutar comandos, editar archivos y usar apps en este ordenador',
     status: (os, shell) => `${os} · ${shell}`,
-    noGitBash:
-      'Se necesita Git for Windows para ejecutar comandos aquí. Instálalo desde git-scm.com y reinicia Liaq.',
+    noGitBash: 'Se necesita Git for Windows para ejecutar comandos aquí. Instálalo desde git-scm.com y reinicia Liaq.',
     computerUseOn: 'El uso del ordenador está disponible.',
     computerUseOff: 'El uso del ordenador no está instalado en este ordenador.',
     failed: 'No se pudo cambiar este ajuste'

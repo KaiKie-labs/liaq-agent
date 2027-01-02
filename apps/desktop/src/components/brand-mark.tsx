@@ -9,5 +9,5 @@ export function BrandMark({ className, ...props }: React.ComponentProps<'span'>)
     <span className={cn('inline-flex shrink-0 items-center justify-center', className)} {...props}>
       <LiaqLogo className="h-full w-full" />
     </span>
-  );
+  )
 }

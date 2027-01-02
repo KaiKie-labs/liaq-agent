@@ -26,7 +26,7 @@ export const esRedesign: RedesignOverlay = {
         'Esto desconecta la cuenta para todos los agentes que usan la misma cuenta de Nous, no solo para este agente. Puedes volver a conectarla cuando quieras.',
       nousLine: 'Las apps de Nous siguen a tu cuenta, no al agente.',
       rulesSignIn: 'Inicia sesión para cambiar lo que el agente puede hacer aquí.',
-      appSwitch: (name: string) => `El agente puede usar ${name}`,
+      appSwitch: (name: string) => `El agente puede usar ${name}`
     },
     accounts: {
       removeBody:
@@ -552,8 +552,7 @@ export const esRedesign: RedesignOverlay = {
         'Esto instalará Liaq localmente y luego abrirá un chat nuevo en este equipo. No se instala nada hasta que confirmes.'
     },
     remoteOverride: {
-      description:
-        'Los chats de este agente se ejecutarán en el Liaq remoto que indiques, en lugar de en este equipo.',
+      description: 'Los chats de este agente se ejecutarán en el Liaq remoto que indiques, en lugar de en este equipo.',
       collisionWarning: (label: string) =>
         `Ya existe una máquina llamada “${label}” en Configuración. Esta conexión del agente es independiente y no la cambiará.`,
       confirmTitle: '¿Conectar este agente a una máquina remota?',
@@ -565,8 +564,7 @@ export const esRedesign: RedesignOverlay = {
         `Los chats nuevos de ${profile} se ejecutarán en ${host}. Ese equipo ejecutará comandos y leerá archivos allí, no en este. Conéctate solo a una máquina de confianza.`
     },
     defaultProfile: 'Agente predeterminado',
-    defaultDescription:
-      'Se usa al abrir Liaq y para los chats nuevos. Los chats existentes se quedan con sus agentes.',
+    defaultDescription: 'Se usa al abrir Liaq y para los chats nuevos. Los chats existentes se quedan con sus agentes.',
     failedSetDefault: 'No se pudo establecer el agente predeterminado',
     noProfiles: 'Aún no hay agentes.',
     selectPrompt: 'Selecciona un agente para ver sus detalles.',
@@ -747,8 +745,7 @@ export const esRedesign: RedesignOverlay = {
     }
   },
   install: {
-    setupChoiceDesc:
-      'Conecta esta app con una máquina que ya ejecute Liaq o instala Liaq localmente en este equipo.',
+    setupChoiceDesc: 'Conecta esta app con una máquina que ya ejecute Liaq o instala Liaq localmente en este equipo.',
     remoteSetupDesc:
       'Introduce la URL de tu máquina. Liaq Desktop detectará si necesita un token o iniciar sesión en el navegador.',
     remoteUrlTitle: 'URL de la máquina',
@@ -793,8 +790,10 @@ export const esRedesign: RedesignOverlay = {
       'Se eliminó la máquina donde se ejecutaba esta terminal, así que no puede reabrirse. Cierra esta pestaña.',
     terminalGatewayNoShellBody:
       'Esta máquina no ofrece acceso a shell, así que esta terminal no puede reabrirse. Cierra esta pestaña.',
-    terminalGatewayTooOldBody: 'El Liaq de esta máquina es demasiado antiguo para terminales remotas. Actualiza Liaq allí y abre una terminal nueva.',
-    terminalGatewayUnresolvedBody: 'Desktop no pudo cargar sus máquinas guardadas, así que esta terminal aún no puede abrirse. Se abrirá en cuanto se carguen.'
+    terminalGatewayTooOldBody:
+      'El Liaq de esta máquina es demasiado antiguo para terminales remotas. Actualiza Liaq allí y abre una terminal nueva.',
+    terminalGatewayUnresolvedBody:
+      'Desktop no pudo cargar sus máquinas guardadas, así que esta terminal aún no puede abrirse. Se abrirá en cuanto se carguen.'
   },
   preview: {
     saveScopeChanged: 'Vuelve a la conexión y al agente originales para guardar este borrador.',

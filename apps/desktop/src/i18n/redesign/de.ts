@@ -512,8 +512,7 @@ export const deRedesign: RedesignOverlay = {
     appliedLive: 'Ohne Neustart von Liaq angewendet.',
     connectingLive: 'Liaq verbindet sich mit den neuen Zugangsdaten.',
     restartNeeded: 'Gespeichert. Starten Sie Liaq neu, damit die neuen Einstellungen wirksam werden.',
-    restartFailedManual:
-      'Liaq-Neustart fehlgeschlagen – starten Sie Liaq manuell neu und prüfen Sie die Liaq-Logs.',
+    restartFailedManual: 'Liaq-Neustart fehlgeschlagen – starten Sie Liaq manuell neu und prüfen Sie die Liaq-Logs.',
     relayLink: {
       managedNote: (platform: string) =>
         `Team Gateway übernimmt auf dieser Instanz das Messaging, daher schaltet Liaq die direkte ${platform}-Verbindung bei jedem Start ab. Um sie parallel zum Relay zu betreiben, setze GATEWAY_RELAY_ALLOW_DIRECT_PLATFORMS=true in der Umgebung von Liaq (eine direkte Verbindung verhindert das Herunterskalieren auf null und kann Nachrichten doppelt zustellen).`
@@ -535,8 +534,7 @@ export const deRedesign: RedesignOverlay = {
     disabledBody:
       'Webhooks funktionieren unabhängig von Chat-Kanälen. Aktivieren Sie sie hier, um eingehende HTTP-Events anzunehmen; Chat-Kanäle werden nur benötigt, wenn ein Abonnement an Telegram, Discord, Slack oder einen anderen Kanal zustellt.',
     restarting: 'Liaq wird neu gestartet …',
-    restartNeeded:
-      'Webhooks sind aktiviert, aber Liaq braucht vor dem Onlinegehen des Empfängers noch einen Neustart.',
+    restartNeeded: 'Webhooks sind aktiviert, aber Liaq braucht vor dem Onlinegehen des Empfängers noch einen Neustart.',
     restartGateway: 'Liaq neu starten',
     restartFailed: (detail: string) => `Liaq-Neustart fehlgeschlagen${detail}`,
     enabledRestarting: 'Webhooks aktiviert; Liaq wird neu gestartet …'
@@ -770,8 +768,7 @@ export const deRedesign: RedesignOverlay = {
     remoteSetupDesc:
       'Geben Sie die URL Ihres Rechners ein. Liaq Desktop erkennt, ob ein Token oder eine Browser-Anmeldung nötig ist.',
     remoteUrlTitle: 'Rechner-URL',
-    remoteUrlDesc:
-      'Verwenden Sie die Basis-URL von Liaq auf dem Rechner, bei Remote-Rechnern einschließlich https://.',
+    remoteUrlDesc: 'Verwenden Sie die Basis-URL von Liaq auf dem Rechner, bei Remote-Rechnern einschließlich https://.',
     probing: 'Authentifizierung des Rechners wird erkannt...',
     probeError: 'Dieser Rechner mit Liaq konnte nicht erreicht werden.',
     authNeedsOauth: provider =>
@@ -795,7 +792,8 @@ export const deRedesign: RedesignOverlay = {
     },
     approvalMode: {
       perProfile: 'Pro Agent',
-      perProfileDescription: 'Genehmigungsmodi werden pro Agent festgelegt. Öffne einen Agenten, um seinen Modus zu ändern.'
+      perProfileDescription:
+        'Genehmigungsmodi werden pro Agent festgelegt. Öffne einen Agenten, um seinen Modus zu ändern.'
     },
     statusbar: {
       gateway: 'Rechner',
@@ -814,8 +812,10 @@ export const deRedesign: RedesignOverlay = {
       'Der Rechner, auf dem dieses Terminal lief, wurde entfernt; es kann nicht wieder geöffnet werden. Schließe diesen Tab.',
     terminalGatewayNoShellBody:
       'Dieser Rechner bietet keinen Shell-Zugang; dieses Terminal kann nicht wieder geöffnet werden. Schließe diesen Tab.',
-    terminalGatewayTooOldBody: 'Das Liaq auf diesem Rechner ist zu alt für Remote-Terminals. Aktualisiere Liaq dort und öffne dann ein neues Terminal.',
-    terminalGatewayUnresolvedBody: 'Desktop konnte seine gespeicherten Rechner nicht laden, daher kann dieses Terminal noch nicht öffnen. Es öffnet sich, sobald sie geladen sind.'
+    terminalGatewayTooOldBody:
+      'Das Liaq auf diesem Rechner ist zu alt für Remote-Terminals. Aktualisiere Liaq dort und öffne dann ein neues Terminal.',
+    terminalGatewayUnresolvedBody:
+      'Desktop konnte seine gespeicherten Rechner nicht laden, daher kann dieses Terminal noch nicht öffnen. Es öffnet sich, sobald sie geladen sind.'
   },
   preview: {
     saveScopeChanged:

@@ -32,8 +32,7 @@ export const frErrorCard: Pick<ThreadCopy, 'errorLayerBodies' | 'errorLayers' | 
       "Liaq ne parvient pas à joindre votre serveur de modèle personnalisé. Vérifiez qu'il fonctionne, puis renvoyez votre message.",
     gateway:
       'Liaq a rencontré un problème interne au démarrage de cette réponse. Renvoyez votre message ; si cela persiste, envoyez les diagnostics.',
-    generic:
-      "Une erreur s'est produite pendant la réponse de Liaq. Réessayez ou copiez les détails si cela persiste.",
+    generic: "Une erreur s'est produite pendant la réponse de Liaq. Réessayez ou copiez les détails si cela persiste.",
     provider: "Le service d'IA n'a pas pu traiter cette demande. Réessayez dans un instant ou changez de fournisseur.",
     runtime:
       'Liaq a rencontré un problème interne au démarrage de cette réponse. Renvoyez votre message ; si cela persiste, envoyez les diagnostics.',
