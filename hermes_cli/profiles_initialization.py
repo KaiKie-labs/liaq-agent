@@ -59,7 +59,8 @@ def prepare_imported_tree(staged: Path) -> None:
     # (published or staging): `hermes proxy start` would reuse a token the archive chose.
     # A failed removal must abort import rather than install a stale PM selection.
     for child in staged.iterdir():
-        if child.name in PM_RUNTIME_ROOT_DIRS or is_proxy_token_path((child.name,)):
+        # ``.instance-id`` identifies the source profile; liaq gives this one a fresh id on first use.
+        if child.name in PM_RUNTIME_ROOT_DIRS or child.name == ".instance-id" or is_proxy_token_path((child.name,)):
             if child.is_dir() and not child.is_symlink():
                 shutil.rmtree(child)
             else:

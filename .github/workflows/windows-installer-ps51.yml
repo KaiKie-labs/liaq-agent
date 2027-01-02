@@ -76,4 +76,5 @@ jobs:
       - name: Static PS 5.1 pattern guard (pytest)
         shell: bash
         run: |
-          python -m pytest tests/hermes_cli/test_liaq_installer.py::TestPowerShell51Compatibility -v
+          python -m pip install pytest==9.1.1
+          python -m pytest tests/hermes_cli/test_liaq_installer.py::TestPowerShell51Compatibility -v --noconftest

@@ -51,10 +51,11 @@ fi
 """
 
 
-def _wire(home: Path, runs: int = 1) -> None:
+def _wire(home: Path, runs: int = 1, product: str = "hermes") -> None:
     env = {k: v for k, v in os.environ.items() if k not in ("CI", "GITHUB_ACTIONS")}
     env.update(HOME=str(home), HERMES_HOME=str(home / "hermes"), SHELL="/bin/bash",
-               NO_COLOR="1", TERM="dumb", CI="true")
+               NO_COLOR="1", TERM="dumb", CI="true",
+               HERMES_INSTALL_PRODUCT=product)
     script = f"source {shlex.quote(INSTALL_SH.as_posix())} --manifest\n" + "wire_shell_path\n" * runs
     result = subprocess.run(["bash", "-c", script], env=env, stdin=subprocess.DEVNULL,
                             capture_output=True, text=True, timeout=30, check=False)
@@ -103,3 +104,12 @@ def test_bash_login_only_user_gets_local_bin(tmp_path):
     home = _home(tmp_path, **{".bash_login": "# mine\n"})
     _wire(home)
     assert str(home / ".local" / "bin") in _login_path(home)
+
+
+@pytest.mark.parametrize("product, title", [("hermes", "Hermes"), ("liaq", "Liaq")])
+def test_rc_comment_names_the_installed_product(tmp_path, product, title):
+    home = _home(tmp_path)
+    _wire(home, product=product)
+    text = (home / ".bashrc").read_text(encoding="utf-8-sig")
+    assert f"# {title} Agent command\n" in text
+    assert "${" not in text.split("Agent command")[0]

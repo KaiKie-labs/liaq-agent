@@ -16,6 +16,7 @@ from session_rules.onboarding_first_tasks import (
 )
 from session_rules.onboarding_flow import Facts, next_beat
 from tools.set_theme_tool import ACCENT_SWATCHES
+from hermes_cli.product_identity import is_liaq
 
 CHAT_TITLE = "Getting started"
 GREETING = "Hi, I'm Hermes. Let's set things up for you. Then we'll get something cool done."
@@ -60,7 +61,8 @@ def ui_language(locale: str | None) -> str:
 
 
 def greeting(locale: str | None) -> str:
-    return _GREETINGS[ui_language(locale)]
+    g = _GREETINGS[ui_language(locale)]
+    return g.replace("Hermes", "Liaq") if is_liaq() else g
 
 
 def question(beat: str, locale: str | None) -> str:

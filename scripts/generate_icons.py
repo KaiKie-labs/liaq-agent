@@ -77,15 +77,15 @@ Outputs (99 files):
   apps/bootstrap-installer/src-tauri/icons/icon.ico        16,32,64,128,256
   apps/bootstrap-installer/src-tauri/icons/icon.icns       16..1024
   apps/bootstrap-installer/public/liaq-logo.svg    the supplied Liaq artwork
-  apps/docs/public/img/logo.png                     1772x1799 girl alone, transparent (light)
-  apps/docs/public/img/logo-dark.png                1772x1799 girl alone, transparent (dark)
-  apps/docs/public/img/nous-logo.png                150x150 on white (opaque)
-  apps/docs/public/img/nous-logo-dark.png           150x150 on #0d1117 (opaque)
+  apps/docs/public/img/logo.png                     1772x1799 Liaq artwork on transparency
+  apps/docs/public/img/logo-dark.png                1772x1799 Liaq artwork on transparency
+  apps/docs/public/img/nous-logo.png                150x150 Liaq artwork
+  apps/docs/public/img/nous-logo-dark.png           150x150 Liaq artwork
   apps/docs/public/img/favicon-16x16.png            16x16
   apps/docs/public/img/favicon-32x32.png            32x32
   apps/docs/public/img/apple-touch-icon.png         180x180
   apps/docs/public/img/favicon.ico                  16,32,48
-  apps/docs/public/img/favicon.svg                  copy of the light master
+  apps/docs/public/img/favicon.svg                  copy of the Liaq master
   web/public/favicon.ico                          16,32,48
 """
 
@@ -274,15 +274,15 @@ TARGETS: list[tuple[str, str, object]] = [
     ("apps/bootstrap-installer/src-tauri/icons/icon.icon/Assets/art-light.png", "liaq_icon_art", None),
     ("apps/bootstrap-installer/src-tauri/icons/icon.icon/Assets/art-dark.png", "liaq_icon_art", None),
     ("apps/bootstrap-installer/src-tauri/icons/icon.icon/Assets/mono.png", "liaq_icon_mono", None),
-    ("apps/docs/public/img/logo.png", "logo", None),
-    ("apps/docs/public/img/logo-dark.png", "logo_dark", None),
-    ("apps/docs/public/img/nous-logo.png", "png_white", 150),
-    ("apps/docs/public/img/nous-logo-dark.png", "png_dark_white", 150),
-    ("apps/docs/public/img/favicon-16x16.png", "png", 16),
-    ("apps/docs/public/img/favicon-32x32.png", "png", 32),
-    ("apps/docs/public/img/apple-touch-icon.png", "png", 180),
-    ("apps/docs/public/img/favicon.ico", "ico", [16, 32, 48]),
-    ("apps/docs/public/img/favicon.svg", "svg_copy", None),
+    ("apps/docs/public/img/logo.png", "liaq_wide", (1772, 1799, 1772)),
+    ("apps/docs/public/img/logo-dark.png", "liaq_wide", (1772, 1799, 1772)),
+    ("apps/docs/public/img/nous-logo.png", "liaq_png", 150),
+    ("apps/docs/public/img/nous-logo-dark.png", "liaq_png", 150),
+    ("apps/docs/public/img/favicon-16x16.png", "liaq_png", 16),
+    ("apps/docs/public/img/favicon-32x32.png", "liaq_png", 32),
+    ("apps/docs/public/img/apple-touch-icon.png", "liaq_png", 180),
+    ("apps/docs/public/img/favicon.ico", "liaq_ico", [16, 32, 48]),
+    ("apps/docs/public/img/favicon.svg", "liaq_svg_copy", None),
     ("web/public/favicon.ico", "liaq_ico", [16, 32, 48]),
 ]
 
@@ -825,12 +825,12 @@ def build_logo_image(art: IconArt, dark: bool = False) -> Image.Image:
     return render_svg(svg, (W, H))
 
 
-LIAQ_MASTER = Path(__file__).resolve().parent.parent / "apps/desktop/public/liaq-logo.svg"
+LIAQ_MASTER = "apps/desktop/public/liaq-logo.svg"
 
 
-def liaq_master() -> str:
-    """The supplied Liaq artwork, byte for byte, as a 1024 square SVG."""
-    return LIAQ_MASTER.read_text(encoding="utf-8-sig")
+def liaq_master(source: Path) -> str:
+    """The supplied Liaq artwork in *source*'s checkout, byte for byte, as a 1024 square SVG."""
+    return (source / LIAQ_MASTER).read_text(encoding="utf-8-sig")
 
 
 LIAQ_SQUIRLE_RADIUS = 0.22
@@ -843,9 +843,9 @@ def liaq_rounded(size: int) -> Image.Image:
     return mask
 
 
-def liaq_app_image(size: int) -> Image.Image:
+def liaq_app_image(source: Path, size: int) -> Image.Image:
     """The supplied artwork on the platform squircle, corners transparent."""
-    img = render(liaq_master(), size)
+    img = render(liaq_master(source), size)
     img.putalpha(liaq_rounded(size))
     return img
 
@@ -910,22 +910,22 @@ def target_bytes(art: IconArt, kind: str, arg: object) -> bytes:
     elif kind == "logo_dark":
         build_logo_image(art, dark=True).save(buf, "PNG")
     elif kind == "liaq_svg_copy":
-        return liaq_master().encode("utf-8")
+        return liaq_master(art.source).encode("utf-8")
     elif kind == "liaq_png":
-        save_png(liaq_app_image(arg), buf)
+        save_png(liaq_app_image(art.source, arg), buf)
     elif kind == "liaq_ico":
-        img = liaq_app_image(max(arg))
+        img = liaq_app_image(art.source, max(arg))
         img.save(buf, format="ICO", sizes=[(s, s) for s in arg])
     elif kind == "liaq_icns":
-        img = liaq_app_image(1024)
+        img = liaq_app_image(art.source, 1024)
         frames = [img.resize((s, s), Image.LANCZOS) for s in (16, 32, 64, 128, 256, 512, 1024)]
         img.save(buf, format="ICNS", append_images=frames[1:])
     elif kind in ("liaq_icon_art", "liaq_icon_mono"):
-        save_png(render(liaq_master(), 1024), buf)
+        save_png(render(liaq_master(art.source), 1024), buf)
     elif kind == "liaq_wide":
         w, h, tile = arg
         canvas = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-        paste_centered(canvas, liaq_app_image(tile))
+        paste_centered(canvas, liaq_app_image(art.source, tile))
         canvas.save(buf, "PNG")
     elif kind == "liaq_manifest":
         return liaq_icon_manifest().encode("utf-8")
@@ -950,7 +950,7 @@ def build_art(source: Path) -> tuple[IconArt, IconArt]:
     return art, art
 
 
-TEXT_KINDS = frozenset({"svg", "svg_dark", "svg_copy", "icon_manifest", "liaq_manifest"})
+TEXT_KINDS = frozenset({"svg", "svg_dark", "svg_copy", "liaq_svg_copy", "icon_manifest", "liaq_manifest"})
 
 
 def decoded_frames(data: bytes) -> list[tuple]:
@@ -1005,7 +1005,7 @@ def cmd_write(source: Path, out: Path) -> int:
     for rel, kind, arg in TARGETS:
         path = out / rel
         try:
-            if kind in ("svg", "svg_dark", "svg_copy", "icon_manifest", "liaq_manifest"):
+            if kind in TEXT_KINDS:
                 print(f"  {rel}: {path.stat().st_size} bytes {'JSON' if kind == 'icon_manifest' else 'SVG'}")
                 continue
             im = Image.open(path)

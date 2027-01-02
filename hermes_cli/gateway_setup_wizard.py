@@ -11,6 +11,7 @@ import subprocess
 import sys
 
 from hermes_cli.gateway_service_owner import separate_service_operations
+from hermes_cli.product_identity import is_liaq
 
 
 def _gw():
@@ -446,7 +447,7 @@ def _setup_service_action(
 
 _WIZARD_BANNER = (
     "┌─────────────────────────────────────────────────────────┐",
-    "│             ☤ Gateway Setup                            │",
+    "│             " + (("𝕷 Gateway Setup                            │") if is_liaq() else ("☤ Gateway Setup                            │")),
     "├─────────────────────────────────────────────────────────┤",
     "│  Configure messaging platforms and the gateway service. │",
     "│  Press Ctrl+C at any time to exit.                     │",

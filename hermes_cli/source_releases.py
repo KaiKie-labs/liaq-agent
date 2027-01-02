@@ -10,11 +10,15 @@ import subprocess
 import urllib.error
 import urllib.request
 
+from hermes_cli.product_identity import is_liaq
 from hermes_cli.update_channel import STABLE_TAG_RE, is_canary_tag
 
 logger = logging.getLogger(__name__)
 _PUBLIC_BASE = "https://hermes-assets.nousresearch.com"
+
 OFFICIAL_REPOSITORY = "NousResearch/hermes-agent"
+# Liaq's own source. It is derived from Hermes but must never be updated from it.
+LIAQ_REPOSITORY = "KaiKie-labs/liaq-agent"
 _GITHUB_ORIGIN = re.compile(
     r"^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)"
     r"([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?/?$", re.IGNORECASE,
@@ -36,7 +40,12 @@ def source_repository(git_cmd=None, cwd=None) -> str:
         match = _GITHUB_ORIGIN.fullmatch(result.stdout.strip())
         if result.returncode == 0 and match:
             return match[1]
-    return OFFICIAL_REPOSITORY
+    return default_repository()
+
+
+def default_repository() -> str:
+    """The running product's repository, for a checkout whose origin names none."""
+    return LIAQ_REPOSITORY if is_liaq() else OFFICIAL_REPOSITORY
 
 
 @dataclass(frozen=True)

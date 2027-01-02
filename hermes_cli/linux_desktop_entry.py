@@ -22,17 +22,19 @@ import time
 from pathlib import Path
 from typing import Callable, Mapping, Optional
 
+
 # Identity the packaged app claims for its window: electron-builder bakes product-identity.cjs's
 # `appId` into extraMetadata.desktopName, and Electron hands that string to the compositor
 # verbatim (Wayland app_id, CHROME_DESKTOP). GNOME links a window to a launcher by StartupWMClass
 # or by a `<app_id>.desktop` file name, so the entry has to carry the same id — under the old
 # "hermes.desktop" name a packaged launch matches neither rung and lands on the placeholder icon.
-APP_ID = "com.nousresearch.hermes"
+APP_ID = "com.liaq.liaq"
 DESKTOP_ENTRY_NAME = f"{APP_ID}.desktop"
 
 # Entry name written before the app-id rename; a successful install converts it into a hidden
 # alias (NoDisplay=true) so pre-rename taskbar pins keep resolving (see _alias_legacy_desktop_entry).
 LEGACY_DESKTOP_ENTRY_NAME = "hermes.desktop"
+LEGACY_DESKTOP_ENTRY_NAMES = (LEGACY_DESKTOP_ENTRY_NAME, "com.nousresearch.hermes.desktop")
 
 # XDG startup notification: set by an app-grid / menu launch, absent for terminal and detached
 # (updater relaunch) launches. See launched_from_shell().
@@ -157,10 +159,13 @@ def _desktop_argv_tail(project_root: Optional[Path]) -> list[str]:
     if project_root is None:
         return ["desktop"]
     release = project_root / "apps" / "desktop" / "release"
+    # Imported here: nix/desktop.nix loads this file on its own, without the hermes_cli package.
+    from hermes_cli.desktop_names import build_family
+
     packaged = any(
-        (release / dist / name).exists()
+        build_family(path.name)
         for dist in ("linux-unpacked", "linux-arm64-unpacked")
-        for name in ("hermes", "Hermes")
+        for path in (release / dist).glob("*")
     )
     return ["desktop", "--skip-build"] if packaged else ["desktop"]
 
@@ -767,8 +772,8 @@ def _launcher_entry_management_enabled() -> bool:
         return True
 
 
-def _alias_legacy_desktop_entry(applications_dir: Path, exec_command: str, icon: str) -> bool:
-    """Keep the pre-rename ``hermes.desktop`` as a hidden alias of the app-id entry.
+def _alias_legacy_desktop_entry(legacy: Path, exec_command: str, icon: str) -> bool:
+    """Keep a pre-rename entry as a hidden alias of the app-id entry.
 
     Shells resolve a taskbar pin by the entry file name it was pinned against: deleting the
     file makes GNOME drop the favourite and Plasma leave an inert item, and nothing can
@@ -776,7 +781,6 @@ def _alias_legacy_desktop_entry(applications_dir: Path, exec_command: str, icon:
     twice. Only a file that still names this app is converted; anything else at that path
     is left alone. True when the legacy file was (re)written.
     """
-    legacy = applications_dir / LEGACY_DESKTOP_ENTRY_NAME
     try:
         text = legacy.read_text(encoding="utf-8-sig")
     except OSError:
@@ -853,7 +857,9 @@ def install_desktop_entry(project_root: Path) -> Optional[Path]:
     # Converting the old entry is management too: with the opt-out set, an existing
     # launcher stays untouched even here, in the missing-entry path where the new
     # entry is still created.
-    aliased = manage_enabled and _alias_legacy_desktop_entry(entry_path.parent, exec_command, icon_value)
+    aliased = manage_enabled and any(
+        [_alias_legacy_desktop_entry(entry_path.parent / name, exec_command, icon_value)
+         for name in LEGACY_DESKTOP_ENTRY_NAMES])
     if aliased or not unchanged:
         refresh_desktop_databases(entry_path.parent)
     return entry_path

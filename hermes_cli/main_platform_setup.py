@@ -11,6 +11,7 @@ import sys
 
 from hermes_cli.cli_output import line_input
 from hermes_cli.model_setup_flows_common import _say
+from hermes_cli.product_identity import is_liaq
 
 
 def _err(msg: str) -> None:
@@ -33,7 +34,7 @@ def _whatsapp_choose_mode(get_env_value, save_env_value):
         mode_label = "separate bot number" if current_mode == "bot" else "personal number (self-chat)"
         print(f"\n✓ Mode: {mode_label}")
         return current_mode
-    _say("", "How will you use WhatsApp with Hermes?", "",
+    _say("", "How will you use WhatsApp with " + ("Liaq" if is_liaq() else "Hermes") + "?", "",
          "  1. Separate bot number (recommended)",
          "     People message the bot's number directly — cleanest experience.",
          "     Requires a second phone number with WhatsApp installed on a device.", "",
@@ -184,7 +185,7 @@ def cmd_whatsapp(args):
     _require_tty("whatsapp")
     from hermes_cli.config import get_env_value, save_env_value
     from hermes_constants import ensure_private_store, find_node_executable, with_hermes_node_path
-    _say("", "☤ WhatsApp Setup", "=" * 50)
+    _say("", (("𝕷" if is_liaq() else "☤") + " WhatsApp Setup"), "=" * 50)
 
     wa_mode = _whatsapp_choose_mode(get_env_value, save_env_value)
     if wa_mode is None:
@@ -283,12 +284,16 @@ def cmd_whatsapp(args):
         _say("  Next steps:", "    1. Start the gateway:  hermes gateway",
              "    2. Send a message to the bot's WhatsApp number",
              "    3. The agent will reply automatically", "",
-             "  Tip: Agent responses are prefixed with '☤ Hermes Agent'")
+             "  Tip: Agent responses are prefixed with '"
+             + (("𝕷" if is_liaq() else "☤") + " " + ("Liaq" if is_liaq() else "Hermes") + " Agent")
+             + "')")
     else:
         _say("  Next steps:", "    1. Start the gateway:  hermes gateway",
              "    2. Open WhatsApp → Message Yourself",
              "    3. Type a message — the agent will reply", "",
-             "  Tip: Agent responses are prefixed with '☤ Hermes Agent'",
+             "  Tip: Agent responses are prefixed with '"
+            + (("𝕷" if is_liaq() else "☤") + " " + ("Liaq" if is_liaq() else "Hermes") + " Agent")
+            + "',",
              "  so you can tell them apart from your own messages.")
     _say("", "  Or install as a service: hermes gateway install")
 

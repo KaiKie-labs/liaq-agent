@@ -118,7 +118,7 @@ def test_custom_install_dir_checkout_removes_its_own_launchers(
 
     removed = uninstall.remove_windows_bin_launchers(custom, windows=True)
 
-    assert sorted(p.name for p in removed) == ["hermes-acp.cmd", "hermes.cmd"]
+    assert sorted(p.name for p in removed) == ["hermes-acp.cmd", "hermes.cmd", "liaq.cmd"]
     assert not managed_bin.exists()
 
 
